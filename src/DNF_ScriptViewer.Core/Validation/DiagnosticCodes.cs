@@ -64,6 +64,7 @@ public static class DiagnosticCodes
         ["SEG012"] = "구간 Order 중복",
         ["SEG013"] = "Data 폴더 밖을 가리키는 경로",
         ["SEG014"] = "시작 State로 들어오는 브랜치 조건과 시작값이 맞지 않음",
+        ["SEG015"] = "영상 입력 지연(InputDelay) 값",
 
         ["INP000"] = "입력 시퀀스 알 수 없는 요소",
         ["INP001"] = "입력 Command 오류",

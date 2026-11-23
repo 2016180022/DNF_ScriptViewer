@@ -7,7 +7,8 @@
 @using DNF_ScriptViewer.Core.Validation
 @using DNF_ScriptViewer.Web.Viewer
 @inject HttpClient Http
-@implements IDisposable
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <PageTitle>DNF_ScriptViewer</PageTitle>
 
@@ -56,11 +57,33 @@
         var cur = _result.StateAt(_t);
         <div class="upper">
             <div class="left-col">
-                <section class="stage">
-                    <div class="stage-state">@(cur?.State ?? "-")</div>
-                    <div class="stage-time">@_t ms / @_result.DurationMs ms</div>
-                    <div class="stage-note">영상 동기화 전 — 현재 상태 표시</div>
+                @* 영상: PC의 녹화 파일을 골라 브라우저 안에서만 재생 (업로드·레포 포함 없음). 타임라인과 같은 시각으로 맞춤 *@
+                <section class="stage @(HasVideo ? "has-video" : "")">
+                    <video @ref="_video" class="stage-video" muted playsinline preload="auto"></video>
+                    @if (!HasVideo)
+                    {
+                        <div class="stage-empty">
+                            <div class="stage-state">@(cur?.State ?? "-")</div>
+                            <div class="stage-note">녹화 영상 파일을 열면 이 자리에 같은 시각의 화면이 나옵니다</div>
+                        </div>
+                    }
+                    <div class="stage-overlay">
+                        <b>@(cur?.State ?? "-")</b>
+                        <span>구간 @_t ms</span>
+                        @if (_seg?.VideoStart is int vs)
+                        {
+                            <span>영상 @(vs + _t) ms · @((vs + _t) * 60 / 1000)프레임</span>
+                        }
+                    </div>
                 </section>
+                <div class="video-bar">
+                    <label class="file-btn">영상 파일 열기<input type="file" accept="video/*" @ref="_fileInput" hidden /></label>
+                    <span>@(_videoName ?? "영상 없음")</span>
+                    @if (HasVideo && _seg?.VideoStart is null)
+                    {
+                        <span class="warn">이 구간은 VideoStart가 없어 영상과 맞출 수 없음</span>
+                    }
+                </div>
                 <VarPanel Set="_set" Result="_result" Time="_t" />
             </div>
             <section class="side">
@@ -99,13 +122,16 @@
                     <button @onclick="() => SetZoom(_zoom * 2)">+</button>
                     <button @onclick="() => SetZoom(1)">맞춤</button>
                 </span>
+                <label class="group" title="켜면 입력을 녹화의 키 표시 시각에 찍고, 런타임이 받은 시각까지 꼬리로 표시">
+                    <input type="checkbox" checked="@_showDelay" @onchange="ToggleDelay" /> 입력 지연 보기 (@_result.InputDelay ms)
+                </label>
             </div>
             <Timeline Model="_model" Time="_t" Zoom="_zoom" Follow="Playing" OnSeek="Seek" />
         </div>
 
         @if (_debugOpen)
         {
-            <DebugDrawer Result="_result" InputDiagnostics="_inputDiag" OnSeek="Seek" />
+            <DebugDrawer Result="_result" InputDiagnostics="_inputDiag" ShowDelay="_showDelay" OnSeek="Seek" />
         }
     }
 </div>
@@ -132,6 +158,15 @@
     private double _speed = 1;
     private double _zoom = 1;
     private bool _debugOpen = true;
+
+    /// <summary>입력 지연 보기: 끄면(기본) 입력을 런타임이 받은 시각에, 켜면 녹화 시각 + 지연 꼬리로 표시</summary>
+    private bool _showDelay;
+
+    private void ToggleDelay(ChangeEventArgs e)
+    {
+        _showDelay = e.Value is true;
+        if (_set is not null && _result is not null) _model = TimelineModel.Build(_set, _result, _input, _showDelay);
+    }
 
     // 재생: 실제 경과 시간 × 속도. 이동·속도 변경 때 기준점을 다시 잡음
     private CancellationTokenSource? _playCts;
@@ -189,7 +224,7 @@
         }
 
         _result = SegmentRunner.Run(_set, _seg, _input);
-        _model = TimelineModel.Build(_set, _result, _input);
+        _model = TimelineModel.Build(_set, _result, _input, _showDelay);
         _t = keepTime ? Math.Clamp(_t, 0, _result.DurationMs) : 0;
     }
 
@@ -216,13 +251,59 @@
         return list;
     }
 
+    // ---------------- 영상 ----------------
+
+    private IJSObjectReference? _js;
+    private DotNetObjectReference<Viewer>? _self;
+    private ElementReference _video, _fileInput;
+    private bool _videoBound;
+    private string? _videoName;
+    private (string? Seg, int T)? _videoShown; // 정지 중 영상에 마지막으로 맞춘 구간·시각
+
+    private bool HasVideo => _videoName is not null;
+
+    /// <summary>영상과 맞출 수 있는 상태: 영상이 열려 있고 구간에 VideoStart가 있음</summary>
+    private bool VideoSynced => HasVideo && _js is not null && _seg?.VideoStart is not null;
+
+    private int VideoMs(int t) => (_seg?.VideoStart ?? 0) + t;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_js is null)
+        {
+            _js = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+            _self = DotNetObjectReference.Create(this);
+        }
+        if (!_videoBound && _result is not null && _fileInput.Id is not null)
+        {
+            _videoBound = true;
+            await _js.InvokeVoidAsync("bindVideoFile", _fileInput, _video, _self);
+        }
+        // 정지 중에는 재생 위치가 바뀔 때마다 영상을 그 프레임으로
+        if (VideoSynced && !Playing && _videoShown != (_seg!.Name, _t))
+        {
+            _videoShown = (_seg.Name, _t);
+            await _js.InvokeVoidAsync("videoSeek", _video, VideoMs(_t));
+        }
+    }
+
+    [JSInvokable]
+    public void OnVideoLoaded(string name, int durationMs)
+    {
+        _videoName = $"{name} ({durationMs / 1000.0:0.0}초)";
+        _videoShown = null;
+        StateHasChanged();
+    }
+
     // ---------------- 재생 ----------------
 
     private void Seek(int t)
     {
         if (_result is null) return;
         _t = Math.Clamp(t, 0, _result.DurationMs);
-        if (Playing) { _playBase = _t; _sw.Restart(); }
+        if (!Playing) return;
+        if (VideoSynced) _ = _js!.InvokeVoidAsync("videoSeek", _video, VideoMs(_t)).AsTask();
+        else { _playBase = _t; _sw.Restart(); }
     }
 
     private void Step(int delta)
@@ -234,11 +315,14 @@
     private void SetSpeed(double s)
     {
         _speed = s;
-        if (Playing) { _playBase = _t; _sw.Restart(); }
+        if (!Playing) return;
+        if (VideoSynced) _ = _js!.InvokeVoidAsync("videoPlay", _video, _speed).AsTask();
+        else { _playBase = _t; _sw.Restart(); }
     }
 
     private void SetZoom(double z) => _zoom = Math.Clamp(z, 1, 64);
 
+    // 영상이 있으면 영상이 시계(영상 시각 - VideoStart = 구간 시각), 없으면 실제 경과 시간 × 속도
     private async Task TogglePlay()
     {
         if (Playing) { StopPlay(); return; }
@@ -247,15 +331,28 @@
 
         var cts = new CancellationTokenSource();
         _playCts = cts;
-        _playBase = _t;
-        _sw.Restart();
+        var withVideo = VideoSynced;
+        if (withVideo)
+        {
+            await _js!.InvokeVoidAsync("videoSeek", _video, VideoMs(_t));
+            await _js!.InvokeVoidAsync("videoPlay", _video, _speed);
+        }
+        else
+        {
+            _playBase = _t;
+            _sw.Restart();
+        }
+
         while (!cts.IsCancellationRequested)
         {
             await Task.Delay(16);
             if (cts.IsCancellationRequested || _result is null) break;
-            var t = _playBase + (int)(_sw.Elapsed.TotalMilliseconds * _speed);
+            var t = withVideo
+                ? await _js!.InvokeAsync<int>("videoTimeMs", _video) - (_seg?.VideoStart ?? 0)
+                : _playBase + (int)(_sw.Elapsed.TotalMilliseconds * _speed);
+            if (cts.IsCancellationRequested) break;
             if (t >= _result.DurationMs) { _t = _result.DurationMs; StopPlay(); }
-            else _t = t;
+            else _t = Math.Max(0, t);
             StateHasChanged();
         }
     }
@@ -265,6 +362,8 @@
         _playCts?.Cancel();
         _playCts = null;
         _sw.Stop();
+        _videoShown = null; // 멈춘 위치로 영상 프레임을 다시 맞춤
+        if (HasVideo && _js is not null) _ = _js.InvokeVoidAsync("videoPause", _video).AsTask();
     }
 
     private void OnKey(KeyboardEventArgs e)
@@ -279,5 +378,14 @@
         }
     }
 
-    public void Dispose() => StopPlay();
+    public async ValueTask DisposeAsync()
+    {
+        StopPlay();
+        _self?.Dispose();
+        if (_js is not null)
+        {
+            try { await _js.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+    }
 }

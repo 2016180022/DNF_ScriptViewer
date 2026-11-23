@@ -32,7 +32,8 @@
             case "inputs":
                 @foreach (var i in Result.Inputs)
                 {
-                    <div class="drow" @onclick="() => Seek(i.PressTime)"><span class="t">@i.PressTime</span><span>@i.Command</span><span class="@InputCss(i)">@InputText(i)</span><span class="src">@i.Src</span></div>
+                    var shown = ShowDelay ? i.PressTime - Result.InputDelay : i.PressTime;
+                    <div class="drow" @onclick="() => Seek(shown)"><span class="t">@shown</span><span>@i.Command</span>@if (ShowDelay && Result.InputDelay > 0) {<span class="src">녹화 → 적용 @i.PressTime</span>}<span class="@InputCss(i)">@InputText(i)</span><span class="src">@i.Src</span></div>
                 }
                 break;
             case "skips":
@@ -62,6 +63,8 @@
     /// <summary>테스트 입력 파일을 읽을 때 나온 진단 (실행 경고 탭에 함께 표시)</summary>
     [Parameter] public DiagnosticBag? InputDiagnostics { get; set; }
     [Parameter] public EventCallback<int> OnSeek { get; set; }
+    /// <summary>입력 지연 보기: 켜면 입력 탭의 시각을 녹화 시각으로 쓰고 적용 시각을 함께 표시</summary>
+    [Parameter] public bool ShowDelay { get; set; }
 
     private static readonly (string Key, string Title)[] Tabs =
     {
@@ -72,6 +75,7 @@
     private bool _showHeight;
     private bool _dirty = true;
     private SegmentResult? _drawn;
+    private bool _drawnDelay;
     private List<VarChange> _varRows = new();
 
     private List<VarChange> VarRows => _varRows;
@@ -79,6 +83,7 @@
     protected override void OnParametersSet()
     {
         if (!ReferenceEquals(_drawn, Result)) { RebuildVarRows(); _dirty = true; }
+        if (_drawnDelay != ShowDelay) { _drawnDelay = ShowDelay; _dirty = true; }
     }
 
     protected override bool ShouldRender() => _dirty;

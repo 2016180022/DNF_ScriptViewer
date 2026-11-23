@@ -82,7 +82,8 @@ internal sealed class Sim : IEvalHost
         _seg = seg;
         _a = set.ActionScript ?? new ActionScriptData();
         _duration = seg.DurationMs is int d && d > 0 ? d : SegmentRunner.TempDurationMs;
-        _r = new SegmentResult { Segment = seg.Name, DurationMs = _duration };
+        var delay = set.Segments?.Videos.FirstOrDefault(v => v.Id == seg.Video)?.InputDelay ?? 0;
+        _r = new SegmentResult { Segment = seg.Name, DurationMs = _duration, InputDelay = Math.Max(0, delay) };
         _skills = new SkillContext(set.SkillInfo, set.Segments, seg, (key, msg) => WarnOnce("RUN003", key, seg.Src, msg));
         _dataHost = new DataEvalHost(_skills);
 
@@ -130,8 +131,10 @@ internal sealed class Sim : IEvalHost
             _r.Warnings.Warn("RUN004", _seg.Src, $"입력 시퀀스({_seg.Input})가 없어 입력 없이 계산");
             return;
         }
+        // 입력 지연: 녹화의 키 표시 시각 + 영상의 InputDelay에 눌림을 등록 (Hold 구간도 같이 밀림)
+        var delay = _r.InputDelay;
         foreach (var e in input.Inputs.Where(e => e.Time is >= 0).OrderBy(e => e.Time))
-            _presses.Add(new Press { E = e, Time = e.Time!.Value, HoldEnd = e.Time!.Value + (e.Hold ?? 0) });
+            _presses.Add(new Press { E = e, Time = e.Time!.Value + delay, HoldEnd = e.Time!.Value + delay + (e.Hold ?? 0) });
     }
 
     /// <summary>장전(StockRecharge): 배운 스킬이면 구간 시작부터 상시 적용</summary>

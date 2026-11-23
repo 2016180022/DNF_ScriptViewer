@@ -27,14 +27,15 @@ public sealed class TimelineModel
     public required int Duration { get; init; }
     public required List<TlRow> Rows { get; init; }
 
-    public static TimelineModel Build(DataSet set, SegmentResult r, InputSequence? input) => new()
+    /// <param name="showDelay">true면 입력을 녹화 시각에 찍고 입력 지연만큼 꼬리 표시, false(기본)면 런타임이 입력을 받은 시각에 찍음</param>
+    public static TimelineModel Build(DataSet set, SegmentResult r, InputSequence? input, bool showDelay = false) => new()
     {
         Duration = r.DurationMs,
         Rows = new List<TlRow>
         {
             MarkRow(r),
             StateRow(set, r),
-            InputRow(r, input),
+            InputRow(r, input, showDelay),
             HitRow(r),
             BuffRow("버프 (플레이어)", r.Buffs.Where(b => b.Target == BuffTarget.Player), r.DurationMs),
             BuffRow("상태 이상 (허수아비)", r.Buffs.Where(b => b.Target == BuffTarget.Enemy), r.DurationMs),
@@ -76,8 +77,10 @@ public sealed class TimelineModel
     }
 
     // 커맨드마다 한 줄. 눌림은 점(채움 = 사용, 빈 점 = 버림·안 씀), Hold는 막대. 사용/버림 상세는 디버그 창
-    private static TlRow InputRow(SegmentResult r, InputSequence? input)
+    private static TlRow InputRow(SegmentResult r, InputSequence? input, bool showDelay)
     {
+        // 기본은 런타임이 입력을 받은 시각(녹화 + 입력 지연) 기준. showDelay면 녹화 시각 기준 + 꼬리
+        var shift = showDelay ? 0 : r.InputDelay;
         var cmds = new List<string>();
         int Lane(string cmd)
         {
@@ -91,9 +94,12 @@ public sealed class TimelineModel
         foreach (var u in r.Inputs) Lane(u.Command);
         if (input is not null)
             foreach (var e in input.Inputs)
-                if (e.Time is int et && e.Hold is int h && h > 0)
+                if (e.Time is int rt && e.Hold is int h && h > 0)
+                {
+                    var et = rt + shift;
                     items.Add(new TlItem(ItemKind.Bar, et, et + h, Lane(e.Command), "hold", "",
                         $"{e.Command} 누르고 있음 {et}~{et + h}ms"));
+                }
         foreach (var u in r.Inputs)
         {
             var (css, res) = u.Result switch
@@ -102,8 +108,16 @@ public sealed class TimelineModel
                 InputResult.Discarded => ("in discarded", $"버림 {u.ResultTime}ms (상태 변경)"),
                 _ => ("in unused", "안 씀"),
             };
-            items.Add(new TlItem(ItemKind.Dot, u.PressTime, u.PressTime, Lane(u.Command), css, "",
-                $"{u.Command} 눌림 {u.PressTime}ms → {res}"));
+            var rec = u.PressTime - r.InputDelay;
+            var lane = Lane(u.Command);
+            if (showDelay && r.InputDelay > 0)
+            {
+                var tip = $"{u.Command} 녹화 {rec}ms → 적용 {u.PressTime}ms (입력 지연 {r.InputDelay}ms) → {res}";
+                items.Add(new TlItem(ItemKind.Bar, rec, u.PressTime, lane, "delay", "", tip));
+                items.Add(new TlItem(ItemKind.Dot, rec, rec, lane, css, "", tip));
+            }
+            else
+                items.Add(new TlItem(ItemKind.Dot, u.PressTime, u.PressTime, lane, css, "", $"{u.Command} 눌림 {u.PressTime}ms → {res}"));
         }
         return new TlRow("입력", cmds.Count == 0 ? "없음" : null, Math.Max(1, cmds.Count), items, cmds);
     }

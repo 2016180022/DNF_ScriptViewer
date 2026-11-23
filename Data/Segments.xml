@@ -47,7 +47,7 @@
       <Variable Name="IceCount" Value="0" />
     </Start>
     <Mark Time="0"    State="Idle" />
-    <Mark Time="516"  State="GroundAttack" />
+    <Mark Time="516"  State="GroundAttackStart" />   <!-- 총 꺼내는 1타 (2026-11-23 GroundAttackStart 추가). 2타 GroundAttack 진입 시각은 측정 대기 -->
     <Mark Time="1766" State="GroundAttack_Finish" />
     <Mark Time="2133" State="Idle" />
     <Mark Time="3283" State="Flash_Ground" />
@@ -110,17 +110,17 @@
     <Mark Time="10167" State="Flash_Air" />
     <Mark Time="10534" State="Ice_Air" />
     <Mark Time="11034" State="NitroDown" />      <!-- 최종본: 공중 4투척 뒤 일반 착지 대신 니트로 착지 -->
-    <Mark Time="11234" State="Landing" />
+    <Mark Time="11234" State="NitroLanding" />
     <Mark Time="11400" State="Idle" />
     <Mark Time="14084" State="Jump" />
     <Mark Time="14684" State="Flash_Air" />      <!-- 강화 -->
     <Mark Time="15100" State="NitroDown" />
-    <Mark Time="15350" State="Landing" />
+    <Mark Time="15350" State="NitroLanding" />
     <Mark Time="15517" State="Idle" />
     <Mark Time="17967" State="Jump" />
     <Mark Time="18584" State="Ice_Air" />        <!-- 강화 -->
     <Mark Time="19100" State="NitroDown" />
-    <Mark Time="19317" State="Landing" />
+    <Mark Time="19317" State="NitroLanding" />
     <Mark Time="19484" State="Idle" />
   </Segment>
 

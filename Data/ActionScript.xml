@@ -108,7 +108,7 @@
     <Branch ActionName="StandbyReady_Jump" Condition="Skill_806" />
     <Branch ActionName="OpenFire_Jump" Condition="Skill_805" />
     <Branch ActionName="BusterShot" Condition="Skill_811" />
-    <Branch ActionName="GroundAttack" Condition="Attack" />
+    <Branch ActionName="GroundAttackStart" Condition="Attack" />
     <Branch ActionName="Jump" Condition="Jump" />
   </GroundBranch_Func>
 
@@ -128,7 +128,7 @@
     <Branch ActionName="Ice_Air" Condition="Skill_802 &amp;&amp; IceStock >= 1 &amp;&amp; NitroStock >= 1" />
     <Branch ActionName="BusterShot" Condition="Skill_811 &amp;&amp; NitroStock >= 1" />
     <!-- 공중 평타는 니트로 스택 필요 없음 -->
-    <Branch ActionName="AirAttack" Condition="Attack" />
+    <Branch ActionName="AirAttackStart" Condition="Attack" />
   </AirBranch_Func>
 
   <!-- 강화 카운트: 종류별 세 번째 투척마다 강화 AttackFrame (오픈 파이어는 카운트에 영향 없음) -->
@@ -207,17 +207,17 @@
 
   <!-- 점프: 상승 후 Down으로 -->
   <!-- ani_Jump 의 구성: 아주 약간 크라우치(준비) 후, 마지막까지 점프 자세 -->
-  <Jump SkillKey="None" Animation="ani_jump" StartTime="0" EndTime="" ActionSpeedType="" GuardType="None">
+  <Jump SkillKey="None" Animation="ani_jump" StartTime="0" EndTime="530" ActionSpeedType="" GuardType="None">
     <!-- 상승: 구간 동안 매 틱 일정 속도로 증가 (물리 없이 구간별 일정 속도로 근사) -->
     <!-- 곡선에 가깝게 하려면 구간을 나눠 적음 (Ex. 5~200ms +1.2, 200~ActionEnd() +0.5). 속도 값은 세그먼트 대조 후 조정 -->
     <!-- StartTime은 임의값. 크라우치가 끝나고 점프가 시작되므로 시작 값이 필요함 -->
-    <Variable Name="Height" StartTime="5" EndTime="ActionEnd()" Value="Height + 0.8" />
+    <Variable Name="Height" StartTime="110" EndTime="ActionEnd()" Value="Height + 0.8" />
 
     <!-- 점프는 상승 동작이라 포스랜딩 넣으면 안됨 -->
     <!-- <ForceLanding_Func /> -->
 
     <!-- StartTime이랑 동일하게 적용해야 함 (크라우치 때에는 브랜치 불가) -->
-    <NormalBranch StartTime="5" EndTime="ActionEnd()">
+    <NormalBranch StartTime="110" EndTime="530">
       <!-- 시작은 반드시 Cast를 거쳐야 함 -->
       <!-- <StandbyReadyBranch_Func /> -->
       <NitroDownBranch_Func />
@@ -253,30 +253,44 @@
     <!-- 니트로 하강은 일반 하강보다 높은 속도 -->
     <Variable Name="Height" StartTime="0" EndTime="ActionEnd()" Value="Height - 1.0" />
 
-    <!-- 일정 높이 이하에 도달하면 강제로 착지 -->
-    <ForceLanding_Func />
-
     <NormalBranch StartTime="0" EndTime="ActionEnd()">
-      <Branch ActionName="Landing" Condition="ActionEnd()" />
+      <!-- 일정 높이 이하에 도달하면 니트로 착지 (일반 강제 착지 ForceLanding_Func 대신 — 니트로 착지는 크라우치 없이 바로 Idle) -->
+      <Branch ActionName="NitroLanding" Condition="Height &lt;= LAND_HEIGHT" />
+      <Branch ActionName="NitroLanding" Condition="ActionEnd()" />
     </NormalBranch>
   </NitroDown>
 
-  <!-- 착지 (일반·니트로 공용) -->
-  <Landing SkillKey="None" Animation="ani_landing" StartTime="0" EndTime="" ActionSpeedType="" GuardType="None">
+  <!-- 착지 (일반 착지 → 크라우치. 니트로 하강 뒤에는 NitroLanding) -->
+  <!-- EndTime: 최종본 측정 6~7프레임 (2026-11-23) -->
+  <Landing SkillKey="None" Animation="ani_landing" StartTime="0" EndTime="117" ActionSpeedType="" GuardType="None">
     <Variable Name="Height" StartTime="0" Value="0" />
 
     <!-- 착지 시 니트로 스택 모두 회복 -->
     <Variable Name="NitroStock" StartTime="0" Value="8" />
 
-    <NormalBranch StartTime="0" EndTime="ActionEnd()">
+    <NormalBranch StartTime="0" EndTime="117">
       <Branch ActionName="Crouch" Condition="ActionEnd()" />
     </NormalBranch>
   </Landing>
 
+  <!-- 니트로 착지: 착지(Landing)와 같은 애니, 크라우치 없이 바로 Idle (2026-11-23 추가) -->
+  <!-- 같은 Landing을 쓰면 니트로 여부 변수·조건 관리가 필요해 액션을 나눔. EndTime: 최종본 측정 10프레임 -->
+  <NitroLanding SkillKey="None" Animation="ani_landing" StartTime="0" EndTime="167" ActionSpeedType="" GuardType="None">
+    <Variable Name="Height" StartTime="0" Value="0" />
+
+    <!-- 착지 시 니트로 스택 모두 회복 -->
+    <Variable Name="NitroStock" StartTime="0" Value="8" />
+
+    <NormalBranch StartTime="0" EndTime="167">
+      <Branch ActionName="Idle" Condition="ActionEnd()" />
+    </NormalBranch>
+  </NitroLanding>
+
   <!-- 크라우치 자세 (아주 짧게) -->
   <!-- WakeUp에서 바꾼 이유: 앉았다가 일어서는 것 뿐만 아니라, 점프 하기 전에 준비자세로도 써서 공통 사용 가능한 이름으로 변경 -->
-  <Crouch SkillKey="None" Animation="ani_crouch" StartTime="0" EndTime="" ActionSpeedType="" GuardType="None">
-    <NormalBranch StartTime="" EndTime="ActionEnd()">
+  <!-- EndTime: 최종본 측정 5~7프레임 (2026-11-23) -->
+  <Crouch SkillKey="None" Animation="ani_crouch" StartTime="0" EndTime="100" ActionSpeedType="" GuardType="None">
+    <NormalBranch StartTime="" EndTime="100">
       <GroundBranch_Func />
       <MoveBranch_Func />
       <Branch ActionName="Idle" Condition="ActionEnd()" />
@@ -285,21 +299,20 @@
 
   <!-- ===================== 평타 ===================== -->
 
-  <!-- 지상 평타 1~6타 Loop: 같은 액션 안에서 Loop 횟수로 7타 진입 제어 -->
-  <!-- LoopCount() = 이 액션으로 연속 재진입한 횟수 (런타임 함수, 1타 = 0) -->
-  <!-- Loop 브랜치는 특정 시간대(StartTime~EndTime)에만, 키 입력(Attack)과 키 유지(keyDown(Attack)) 모두 허용 -->
-  <GroundAttack SkillKey="None" Animation="ani_ground_shoot" StartTime="0" EndTime="130" ActionSpeedType="" GuardType="None">
+  <!-- 지상 평타 1타 -->
+  <!-- 총 꺼내는 모션 때문에 애니메이션 달라서 추가 -->
+  <GroundAttackStart SkillKey="None" Animation="ani_ground_shoot_start" StartTime="0" EndTime="400" ActionSpeedType="AttackSpeed" GuardType="None">
     <!-- Func화 예정: 평타 탄 AttackFrame 3종 (지상 평타·7타·공중 평타 공통) -->
 
     <!-- 탄 버프 X -->
-    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="2" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="5" PiercingPercent="60" Condition="!CheckBuff(809002) &amp;&amp; !CheckBuff(810002)">
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="100" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="5" PiercingPercent="60" Condition="!CheckBuff(809002) &amp;&amp; !CheckBuff(810002)">
       <!-- 기본 1타격만 적용 -->
       <BuffFrame SkillKey="800" BuffIndex="0" />
     </AttackFrame>
 
     <!-- 폭발탄 -->
     <!-- 관통 X, 적중 시 폭발하여 범위 타격 -->
-    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="2" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="0" PiercingPercent="0" Condition="CheckBuff(809002)">
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="100" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="0" PiercingPercent="0" Condition="CheckBuff(809002)">
       <!-- 기본 1타격 + 폭발 적용 -->
       <BuffFrame SkillKey="800" BuffIndex="0" />
       <!-- 적중 시 그 자리에서 폭발하여 새롭게 공격 -->
@@ -311,15 +324,14 @@
 
     <!-- 관통탄 -->
     <!-- 공격력, 관통력, 사거리, 탄속 증가 -->
-    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="2" AttackRange="960" ArrowSpeed="300" PiercingMaxCount="5" PiercingPercent="100" Condition="CheckBuff(810002)">
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="100" AttackRange="960" ArrowSpeed="300" PiercingMaxCount="5" PiercingPercent="100" Condition="CheckBuff(810002)">
       <!-- 관통탄 전용 데미지 적용 -->
       <BuffFrame SkillKey="810" BuffIndex="0" />
     </AttackFrame>
 
-    <!-- 평타가 나가야 브랜치 가능. 1~6타 길이 130ms (테스트 영상 6타 약 1000ms의 평균, 정밀 측정 때 다시) — Loop는 한 타가 끝날 때 -->
-    <NormalBranch StartTime="130" EndTime="ActionEnd()">
-      <Branch ActionName="GroundAttack_Finish" Condition="(Attack || keyDown(Attack)) &amp;&amp; LoopCount() >= 5" />
-      <Branch ActionName="GroundAttack" Condition="(Attack || keyDown(Attack)) &amp;&amp; LoopCount() &lt; 5" />
+    <!-- 총 내리는 모션 전에 브랜치 가능 -->
+    <NormalBranch StartTime="295" EndTime="400">
+      <Branch ActionName="GroundAttack" Condition="(Attack || keyDown(Attack))" />
 
       <!-- 평타를 캔슬하고 움직여지면 안되기 때문에 여기로 옮김 -->
       <MoveBranch_Func />
@@ -329,7 +341,60 @@
 
     <!-- 스킬로는 기본 공격 슈퍼캔슬 가능 (사양) -->
     <!-- Func화 예정: 지상 스킬 슈퍼캔슬 브랜치 (GroundBranch_Func에는 평타·점프가 함께 있어 그대로 쓰면 Loop 타이밍 없이 평타가 재진입하므로 스킬만 따로 적음) -->
-    <SuperCancelBranch StartTime="0" EndTime="ActionEnd()">
+    <SuperCancelBranch StartTime="295" EndTime="400">
+      <Branch ActionName="Flash_Ground" Condition="Skill_801 &amp;&amp; FlashStock >= 1" />
+      <Branch ActionName="Ice_Ground" Condition="Skill_802 &amp;&amp; IceStock >= 1" />
+      <Branch ActionName="StandbyReady_Jump" Condition="Skill_806" />
+      <Branch ActionName="OpenFire_Jump" Condition="Skill_805" />
+      <Branch ActionName="BusterShot" Condition="Skill_811" />
+    </SuperCancelBranch>
+  </GroundAttackStart>
+
+  <!-- 지상 평타 2~6타 Loop: 같은 액션 안에서 Loop 횟수로 7타 진입 제어 -->
+  <!-- LoopCount() = 이 액션으로 연속 재진입한 횟수 (런타임 함수, 1타 = 0) -->
+  <!-- Loop 브랜치는 특정 시간대(StartTime~EndTime)에만, 키 입력(Attack)과 키 유지(keyDown(Attack)) 모두 허용 -->
+  <GroundAttack SkillKey="None" Animation="ani_ground_shoot" StartTime="0" EndTime="265" ActionSpeedType="AttackSpeed" GuardType="None">
+    <!-- Func화 예정: 평타 탄 AttackFrame 3종 (지상 평타·7타·공중 평타 공통) -->
+
+    <!-- 탄 버프 X -->
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="0" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="5" PiercingPercent="60" Condition="!CheckBuff(809002) &amp;&amp; !CheckBuff(810002)">
+      <!-- 기본 1타격만 적용 -->
+      <BuffFrame SkillKey="800" BuffIndex="0" />
+    </AttackFrame>
+
+    <!-- 폭발탄 -->
+    <!-- 관통 X, 적중 시 폭발하여 범위 타격 -->
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="0" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="0" PiercingPercent="0" Condition="CheckBuff(809002)">
+      <!-- 기본 1타격 + 폭발 적용 -->
+      <BuffFrame SkillKey="800" BuffIndex="0" />
+      <!-- 적중 시 그 자리에서 폭발하여 새롭게 공격 -->
+      <!-- 반지름 길이 80, 중앙각 30의 부채꼴 범위 타격 -->
+      <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="80" AttackAngle="30" Offset="0, 0, 0">
+        <BuffFrame SkillKey="809" BuffIndex="0" />
+      </AttackFrame>
+    </AttackFrame>
+
+    <!-- 관통탄 -->
+    <!-- 공격력, 관통력, 사거리, 탄속 증가 -->
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="0" AttackRange="960" ArrowSpeed="300" PiercingMaxCount="5" PiercingPercent="100" Condition="CheckBuff(810002)">
+      <!-- 관통탄 전용 데미지 적용 -->
+      <BuffFrame SkillKey="810" BuffIndex="0" />
+    </AttackFrame>
+
+    <!-- 평타가 나가야 브랜치 가능. 2~6타 길이 265ms, Loop·7타 브랜치는 170~265ms (2026-11-23 최종본 기준 사용자 수정) — Loop는 한 타가 끝날 때 -->
+    <NormalBranch StartTime="170" EndTime="265">
+      <Branch ActionName="GroundAttack_Finish" Condition="(Attack || keyDown(Attack)) &amp;&amp; LoopCount() >= 4" />
+      <Branch ActionName="GroundAttack" Condition="(Attack || keyDown(Attack)) &amp;&amp; LoopCount() &lt; 4" />
+
+      <!-- 평타를 캔슬하고 움직여지면 안되기 때문에 여기로 옮김 -->
+      <MoveBranch_Func />
+      <!-- ActionEnd() 조건의 브랜치는 반드시 Normal에 있어야 함 -->
+      <Branch ActionName="Idle" Condition="ActionEnd()" />
+    </NormalBranch>
+
+    <!-- 스킬로는 기본 공격 슈퍼캔슬 가능 (사양) -->
+    <!-- Func화 예정: 지상 스킬 슈퍼캔슬 브랜치 (GroundBranch_Func에는 평타·점프가 함께 있어 그대로 쓰면 Loop 타이밍 없이 평타가 재진입하므로 스킬만 따로 적음) -->
+    <SuperCancelBranch StartTime="170" EndTime="265">
       <Branch ActionName="Flash_Ground" Condition="Skill_801 &amp;&amp; FlashStock >= 1" />
       <Branch ActionName="Ice_Ground" Condition="Skill_802 &amp;&amp; IceStock >= 1" />
       <Branch ActionName="StandbyReady_Jump" Condition="Skill_806" />
@@ -340,18 +405,19 @@
 
   <!-- 지상 평타 7타 -->
   <!-- 애니메이션이 달라서 앞 타격보다 길이가 두 배 정도 김 -->
-  <GroundAttack_Finish SkillKey="None" Animation="ani_ground_shoot_finish" StartTime="0" EndTime="" ActionSpeedType="" GuardType="None">
+  <!-- EndTime: 최종본 측정 22프레임 (2026-11-23) -->
+  <GroundAttack_Finish SkillKey="None" Animation="ani_ground_shoot_finish" StartTime="0" EndTime="450" ActionSpeedType="AttackSpeed" GuardType="None">
     <!-- Func화 예정: 평타 탄 AttackFrame 3종 (지상 평타·7타·공중 평타 공통) -->
 
     <!-- 탄 버프 X -->
-    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="4" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="5" PiercingPercent="60" Condition="!CheckBuff(809002) &amp;&amp; !CheckBuff(810002)">
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="187" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="5" PiercingPercent="60" Condition="!CheckBuff(809002) &amp;&amp; !CheckBuff(810002)">
       <!-- 기본 1타격만 적용 -->
       <BuffFrame SkillKey="800" BuffIndex="0" />
     </AttackFrame>
 
     <!-- 폭발탄 -->
     <!-- 관통 X, 적중 시 폭발하여 범위 타격 -->
-    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="4" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="0" PiercingPercent="0" Condition="CheckBuff(809002)">
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="187" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="0" PiercingPercent="0" Condition="CheckBuff(809002)">
       <!-- 기본 1타격 + 폭발 적용 -->
       <BuffFrame SkillKey="800" BuffIndex="0" />
       <!-- 적중 시 그 자리에서 폭발하여 새롭게 공격 -->
@@ -363,18 +429,18 @@
 
     <!-- 관통탄 -->
     <!-- 공격력, 관통력, 사거리, 탄속 증가 -->
-    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="4" AttackRange="960" ArrowSpeed="300" PiercingMaxCount="5" PiercingPercent="100" Condition="CheckBuff(810002)">
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="187" AttackRange="960" ArrowSpeed="300" PiercingMaxCount="5" PiercingPercent="100" Condition="CheckBuff(810002)">
       <!-- 관통탄 전용 데미지 적용 -->
       <BuffFrame SkillKey="810" BuffIndex="0" />
     </AttackFrame>
 
-    <NormalBranch StartTime="5" EndTime="ActionEnd()">
+    <NormalBranch StartTime="0" EndTime="450">
       <MoveBranch_Func />
       <Branch ActionName="Idle" Condition="ActionEnd()" />
     </NormalBranch>
 
     <!-- Func화 예정: 지상 스킬 슈퍼캔슬 브랜치 -->
-    <SuperCancelBranch StartTime="0" EndTime="ActionEnd()">
+    <SuperCancelBranch StartTime="0" EndTime="450">
       <Branch ActionName="Flash_Ground" Condition="Skill_801 &amp;&amp; FlashStock >= 1" />
       <Branch ActionName="Ice_Ground" Condition="Skill_802 &amp;&amp; IceStock >= 1" />
       <Branch ActionName="StandbyReady_Jump" Condition="Skill_806" />
@@ -383,18 +449,18 @@
     </SuperCancelBranch>
   </GroundAttack_Finish>
 
-  <!-- 공중 평타 1~17타 Loop: 사격 반동으로 체공 (니트로 소모·이펙트 없음, 니트로 0이어도 가능), 타격마다 Height 감소 -->
-  <AirAttack SkillKey="None" Animation="ani_air_shoot" StartTime="0" EndTime="" ActionSpeedType="" GuardType="None">
+  <!-- 공중 평타 1타 -->
+  <AirAttackStart SkillKey="None" Animation="ani_air_shoot" StartTime="0" EndTime="250" ActionSpeedType="AttackSpeed" GuardType="None">
     <!-- Func화 예정: 평타 탄 AttackFrame 3종 (지상 평타·7타·공중 평타 공통) -->
     <!-- 지상 평타 값을 그대로 옮김. 공중 사격(아래 대각선)의 사거리·시작 시각은 측정 후 확인 -->
 
     <!-- 탄 버프 X -->
-    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="1" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="5" PiercingPercent="60" Condition="!CheckBuff(809002) &amp;&amp; !CheckBuff(810002)">
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="70" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="5" PiercingPercent="60" Condition="!CheckBuff(809002) &amp;&amp; !CheckBuff(810002)">
       <BuffFrame SkillKey="800" BuffIndex="1" />
     </AttackFrame>
 
     <!-- 폭발탄 -->
-    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="0" PiercingPercent="0" Condition="CheckBuff(809002)">
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="70" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="0" PiercingPercent="0" Condition="CheckBuff(809002)">
       <BuffFrame SkillKey="800" BuffIndex="1" />
       <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="80" AttackAngle="30" Offset="0, 0, 0">
         <BuffFrame SkillKey="809" BuffIndex="0" />
@@ -402,24 +468,24 @@
     </AttackFrame>
 
     <!-- 관통탄 -->
-    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="" AttackRange="960" ArrowSpeed="300" PiercingMaxCount="5" PiercingPercent="100" Condition="CheckBuff(810002)">
+    <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="70" AttackRange="960" ArrowSpeed="300" PiercingMaxCount="5" PiercingPercent="100" Condition="CheckBuff(810002)">
       <BuffFrame SkillKey="810" BuffIndex="0" />
     </AttackFrame>
 
     <!-- 타격 후 높이 감소 (Value="Height - 감소량") -->
-    <Variable Name="Height" StartTime="" Value="" />
+    <Variable Name="Height" StartTime="0" Value="Height - 25" />
 
     <!-- 사격 반동: 바라보는 반대쪽으로 10px, 위로 5px (이후 중력에 의한 낙하는 구현하지 않음) -->
     <!-- 스탠바이 레디 버프 보유 중에는 반동 없음 -->
-    <Move StartTime="" Distance="10" Direction="-getPlayerDirection()" Condition="!CheckBuff(806002)" />
-    <Variable Name="Height" StartTime="" Value="Height + 5" Condition="!CheckBuff(806002)" />
+    <Move StartTime="70" Distance="10" Direction="-getPlayerDirection()" Condition="!CheckBuff(806002)" />
+    <Variable Name="Height" StartTime="70" Value="Height + 5" Condition="!CheckBuff(806002)" />
 
     <!-- Loop값과 관계 없이 지상과 가까워지면 강제로 착지 -->
     <ForceLanding_Func />
 
     <!-- 평타가 나가야 브랜치 가능 -->
-    <NormalBranch StartTime="" EndTime="ActionEnd()">
-      <Branch ActionName="AirAttack" Condition="(Attack || keyDown(Attack)) &amp;&amp; LoopCount() &lt; 16" />
+    <NormalBranch StartTime="228" EndTime="250">
+      <Branch ActionName="AirAttack" Condition="(Attack || keyDown(Attack))" />
       
       <!-- 공중 기본 공격 시 마지막 공격 이후에만 스탠바이 레디 피니시가 나가는 스펙 확인하여 Func 제거 -->
       <!-- <StandbyReadyBranch_Func /> -->
@@ -443,12 +509,105 @@
       <Branch ActionName="Ice_Air" Condition="Skill_802 &amp;&amp; IceStock >= 1 &amp;&amp; NitroStock >= 1" />
       <Branch ActionName="BusterShot" Condition="Skill_811 &amp;&amp; NitroStock >= 1" />
     </SuperCancelBranch>
+  </AirAttackStart>
+
+
+  <!-- 공중 평타 2~17타 Loop: 2타격 묶어서 1액션 (사격 반동으로 체공, 타격마다 Height 감소) -->
+  <AirAttack SkillKey="None" Animation="ani_air_shoot" StartTime="0" EndTime="320" ActionSpeedType="AttackSpeed" GuardType="None">
+    <!-- Func화 예정: 평타 탄 AttackFrame 3종 (지상 평타·7타·공중 평타 공통) -->
+
+    <!-- 첫번째 사격 -->
+      <!-- 탄 버프 X -->
+      <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="0" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="5" PiercingPercent="60" Condition="!CheckBuff(809002) &amp;&amp; !CheckBuff(810002)">
+        <BuffFrame SkillKey="800" BuffIndex="1" />
+      </AttackFrame>
+
+      <!-- 폭발탄 -->
+      <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="0" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="0" PiercingPercent="0" Condition="CheckBuff(809002)">
+        <BuffFrame SkillKey="800" BuffIndex="1" />
+        <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="80" AttackAngle="30" Offset="0, 0, 0">
+          <BuffFrame SkillKey="809" BuffIndex="0" />
+        </AttackFrame>
+      </AttackFrame>
+
+      <!-- 관통탄 -->
+      <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="0" AttackRange="960" ArrowSpeed="300" PiercingMaxCount="5" PiercingPercent="100" Condition="CheckBuff(810002)">
+        <BuffFrame SkillKey="810" BuffIndex="0" />
+      </AttackFrame>
+
+      <!-- 사격 반동: 바라보는 반대쪽으로 10px, 위로 5px -->
+      <!-- 스탠바이 레디 버프 보유 중에는 반동 없음 -->
+      <Move StartTime="0" Distance="10" Direction="-getPlayerDirection()" Condition="!CheckBuff(806002)" />
+      <Variable Name="Height" StartTime="0" Value="Height + 5" Condition="!CheckBuff(806002)" />
+
+      <!-- 사격 후 높이 감소 (Value="Height - 감소량") -->
+      <Variable Name="Height" StartTime="50" Value="Height - 15" />
+
+    <!-- 두번째 사격 -->
+      <!-- 탄 버프 X -->
+      <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="146" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="5" PiercingPercent="60" Condition="!CheckBuff(809002) &amp;&amp; !CheckBuff(810002)">
+        <BuffFrame SkillKey="800" BuffIndex="1" />
+      </AttackFrame>
+
+      <!-- 폭발탄 -->
+      <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="146" AttackRange="800" ArrowSpeed="200" PiercingMaxCount="0" PiercingPercent="0" Condition="CheckBuff(809002)">
+        <BuffFrame SkillKey="800" BuffIndex="1" />
+        <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="80" AttackAngle="30" Offset="0, 0, 0">
+          <BuffFrame SkillKey="809" BuffIndex="0" />
+        </AttackFrame>
+      </AttackFrame>
+
+      <!-- 관통탄 -->
+      <AttackFrame AttackType="AttackArrow" TargetType="Enemy" StartTime="146" AttackRange="960" ArrowSpeed="300" PiercingMaxCount="5" PiercingPercent="100" Condition="CheckBuff(810002)">
+        <BuffFrame SkillKey="810" BuffIndex="0" />
+      </AttackFrame>
+
+      <!-- 사격 반동: 바라보는 반대쪽으로 10px, 위로 5px -->
+      <!-- 스탠바이 레디 버프 보유 중에는 반동 없음 -->
+      <Move StartTime="146" Distance="10" Direction="-getPlayerDirection()" Condition="!CheckBuff(806002)" />
+      <Variable Name="Height" StartTime="146" Value="Height + 5" Condition="!CheckBuff(806002)" />
+
+      <!-- 사격 후 높이 감소 (Value="Height - 감소량") -->
+      <Variable Name="Height" StartTime="196" Value="Height - 15" />
+
+    <!-- Loop값과 관계 없이 지상과 가까워지면 강제로 착지 -->
+    <ForceLanding_Func />
+
+    <!-- 평타가 나가야 브랜치 가능 -->
+    <NormalBranch StartTime="316" EndTime="320">
+      <Branch ActionName="AirAttack" Condition="(Attack || keyDown(Attack)) &amp;&amp; LoopCount() &lt; 7" />
+      
+      <!-- 공중 기본 공격 시 마지막 공격 이후에만 스탠바이 레디 피니시가 나가는 스펙 확인하여 Func 제거 -->
+      <!-- <StandbyReadyBranch_Func /> -->
+
+      <!-- Loop값 조건 추가하여, 마지막 공격에서만 강제 브랜치되도록 적용 -->
+      <Branch ActionName="StandbyReady_Finish" Condition="StandbyReady_FinishAttack == True &amp;&amp; !CheckBuff(806002) &amp;&amp; LoopCount() >= 7" />
+
+      <NitroDownBranch_Func />
+      <!-- 스탠바이 레디 버프 중이면 공중 평타가 끝난 뒤 체공으로 -->
+      <Branch ActionName="StandbyReady_Hover" Condition="ActionEnd() &amp;&amp; CheckBuff(806002)" />
+      <!-- ActionEnd() 조건의 브랜치는 반드시 Normal에 있어야 함 -->
+      <Branch ActionName="Down" Condition="ActionEnd()" />
+    </NormalBranch>
+
+    <!-- 스킬로는 공중 평타 슈퍼캔슬 가능 (사양, 2026-11-18 인게임 확인) -->
+    <!-- Func화 예정: 공중 스킬 슈퍼캔슬 브랜치 (AirBranch_Func에는 평타가 함께 있어 스킬만 따로 적음) -->
+    <SuperCancelBranch StartTime="0" EndTime="320">
+      <Branch ActionName="StandbyReady_Cast" Condition="Skill_806 &amp;&amp; NitroStock >= 1" />
+      <Branch ActionName="OpenFire" Condition="Skill_805 &amp;&amp; NitroStock >= 1" />
+      <Branch ActionName="Flash_Air" Condition="Skill_801 &amp;&amp; FlashStock >= 1 &amp;&amp; NitroStock >= 1" />
+      <Branch ActionName="Ice_Air" Condition="Skill_802 &amp;&amp; IceStock >= 1 &amp;&amp; NitroStock >= 1" />
+      <Branch ActionName="BusterShot" Condition="Skill_811 &amp;&amp; NitroStock >= 1" />
+    </SuperCancelBranch>
   </AirAttack>
+
+  <!-- AirAttackFinishi 구현 필요 (팔 집어넣는 모션) -->
 
   <!-- ===================== 류탄 (6개 액션, 애니는 지상/공중 2개) ===================== -->
 
   <!-- 섬광 지상 -->
-  <Flash_Ground SkillKey="801" CoolTime="3000" Animation="ani_ground_throw" StartTime="0" EndTime="" ActionSpeedType="CastSpeed" GuardType="None">
+  <!-- EndTime: 최종본 측정 9~10프레임 (2026-11-23) -->
+  <Flash_Ground SkillKey="801" CoolTime="3000" Animation="ani_ground_throw" StartTime="0" EndTime="150" ActionSpeedType="CastSpeed" GuardType="None">
     <!-- 류탄 스택 1감소, 강화 카운트 1증가 -->
     <Variable Name="FlashStock" StartTime="0" Value="FlashStock - 1" />
     <Variable Name="FlashCount" StartTime="0" Value="FlashCount + 1" />
@@ -472,7 +631,7 @@
       <BuffFrame SkillKey="801" BuffIndex="2 1" />  
     </AttackFrame>
     
-    <NormalBranch StartTime="" EndTime="ActionEnd()">
+    <NormalBranch StartTime="" EndTime="150">
       <GroundBranch_Func />
       <MoveBranch_Func />
       <Branch ActionName="Idle" Condition="ActionEnd()" />
@@ -480,7 +639,8 @@
   </Flash_Ground>
 
   <!-- 섬광 공중 -->
-  <Flash_Air SkillKey="801" CoolTime="500" Animation="ani_air_throw" StartTime="0" EndTime="" ActionSpeedType="CastSpeed" GuardType="None">
+  <!-- EndTime: 최종본 측정 19프레임, 다음 공중 투척으로는 16프레임(267ms)부터 넘어감 (2026-11-23) -->
+  <Flash_Air SkillKey="801" CoolTime="500" Animation="ani_air_throw" StartTime="0" EndTime="317" ActionSpeedType="CastSpeed" GuardType="None">
     <!-- 니트로 모터 스택 1 감소, 류탄 스택 1감소, 강화 카운트 1증가 -->
     <Variable Name="NitroStock" StartTime="0" Value="NitroStock - 1" />
     <Variable Name="FlashStock" StartTime="0" Value="FlashStock - 1" />
@@ -505,7 +665,7 @@
     </AttackFrame>
 
     
-    <NormalBranch StartTime="" EndTime="ActionEnd()">
+    <NormalBranch StartTime="267" EndTime="317">
       <!-- 액션이 이미 브랜치되었다면, 공격을 마치고 나서 강제 착지 -->
       <ForceLanding_Func />
 
@@ -518,7 +678,8 @@
   </Flash_Air>
 
   <!-- 빙결 지상 (범위는 섬광과 동일) -->
-  <Ice_Ground SkillKey="802" CoolTime="3000" Animation="ani_ground_throw" StartTime="0" EndTime="" ActionSpeedType="CastSpeed" GuardType="None">
+  <!-- EndTime: 최종본 측정 9~10프레임 (2026-11-23) -->
+  <Ice_Ground SkillKey="802" CoolTime="3000" Animation="ani_ground_throw" StartTime="0" EndTime="150" ActionSpeedType="CastSpeed" GuardType="None">
     <!-- 류탄 스택 1감소, 강화 카운트 1증가 -->
     <Variable Name="IceStock" StartTime="0" Value="IceStock - 1" />
     <Variable Name="IceCount" StartTime="0" Value="IceCount + 1" />
@@ -541,7 +702,7 @@
       <BuffFrame SkillKey="802" BuffIndex="2 1" />
     </AttackFrame>
 
-    <NormalBranch StartTime="" EndTime="ActionEnd()">
+    <NormalBranch StartTime="" EndTime="150">
       <GroundBranch_Func />
       <MoveBranch_Func />
       <Branch ActionName="Idle" Condition="ActionEnd()" />
@@ -549,7 +710,8 @@
   </Ice_Ground>
 
   <!-- 빙결 공중 (범위는 섬광과 동일) -->
-  <Ice_Air SkillKey="802" CoolTime="500" Animation="ani_air_throw" StartTime="0" EndTime="" ActionSpeedType="CastSpeed" GuardType="None">
+  <!-- EndTime: 최종본 측정 19프레임, 다음 공중 투척으로는 16프레임(267ms)부터 넘어감 (2026-11-23) -->
+  <Ice_Air SkillKey="802" CoolTime="500" Animation="ani_air_throw" StartTime="0" EndTime="317" ActionSpeedType="CastSpeed" GuardType="None">
     <!-- 니트로 모터 스택 1 감소, 류탄 스택 1감소, 강화 카운트 1증가 -->
     <Variable Name="NitroStock" StartTime="0" Value="NitroStock - 1" />
     <Variable Name="IceStock" StartTime="0" Value="IceStock - 1" />
@@ -573,7 +735,7 @@
       <BuffFrame SkillKey="802" BuffIndex="2 1" />
     </AttackFrame>
 
-    <NormalBranch StartTime="" EndTime="ActionEnd()">
+    <NormalBranch StartTime="267" EndTime="317">
       <!-- 액션이 이미 브랜치되었다면, 공격을 마치고 나서 강제 착지 -->
       <ForceLanding_Func />
 
@@ -807,7 +969,7 @@
 
       <!-- 스바레 상태에서도 스킬 사용 가능 -->
       <Branch ActionName="OpenFire" Condition="Skill_805 &amp;&amp; NitroStock >= 1" />
-      <Branch ActionName="AirAttack" Condition="Attack" />
+      <Branch ActionName="AirAttackStart" Condition="Attack" />
 
       <!-- 안전장치: 1.9~2초는 호버링 애니로 정지, 그 사이 버프가 꺼지면 위 피니시 줄로 나감 -->
       <!-- 패킷 로스 등으로 놓치면 하강으로 갔다가 하강의 스탠바이 레디 유도 줄로 바로 피니시 -->

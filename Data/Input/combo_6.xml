@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  연계 6 스탠바이 레디 — 최종본 녹화의 입력 표시를 프레임 단위(60fps, 약 17ms)로 읽은 입력 시퀀스
+  Time: 구간 시작(Segments.xml VideoStart) 기준 ms. Hold: 200ms 이상 누르고 있던 입력만 (짧게 누른 입력은 생략)
+  입력 표시에 방향키가 없어 Move·Dash 입력은 없음
+-->
+<InputSequence Name="combo_6">
+  <Input Time="500" Command="Jump" />
+  <Input Time="1200" Command="Skill_806" />
+  <Input Time="1733" Command="Skill_802" Hold="2517" />
+</InputSequence>

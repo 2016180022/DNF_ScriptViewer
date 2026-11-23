@@ -1,4 +1,5 @@
-@* 멀티트랙 타임라인: 왼쪽 트랙 이름(고정) + 오른쪽 그림(확대하면 가로 스크롤). 클릭하면 그 시각으로 이동 *@
+@* 멀티트랙 타임라인: 왼쪽 트랙 이름(고정) + 오른쪽 그림(확대하면 가로 스크롤).
+   맨 위 눈금(ms) 줄을 누르거나 끌면 그 시각으로 이동, 상태 트랙의 액션 막대를 누르면 그 액션을 선택 *@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
@@ -24,8 +25,9 @@
         }
     </div>
     <div class="tl-scroll" @ref="_scroll">
-        <div class="tl-content" style="width:@((Zoom * 100).ToString(System.Globalization.CultureInfo.InvariantCulture))%" @ref="_content" @onclick="OnClick">
-            <TrackArea Model="Model" Step="TimelineModel.RulerStep(Model.Duration, Zoom)" />
+        <div class="tl-content" style="width:@((Zoom * 100).ToString(System.Globalization.CultureInfo.InvariantCulture))%">
+            <TrackArea Model="Model" Step="TimelineModel.RulerStep(Model.Duration, Zoom)" SelectedStart="SelectedStart" OnStateClick="OnStateClick" />
+            <div class="tl-scrub" style="height:@(TimelineModel.RulerHeight)px" title="누르거나 끌어서 이동" @ref="_scrub"></div>
             <div class="playhead" style="left:@TimelineModel.Pct(Time, Model.Duration)"></div>
         </div>
     </div>
@@ -38,28 +40,34 @@
     /// <summary>재생 중이면 재생 위치가 화면 밖으로 나갈 때 따라 스크롤</summary>
     [Parameter] public bool Follow { get; set; }
     [Parameter] public EventCallback<int> OnSeek { get; set; }
+    /// <summary>선택한 액션 막대의 시작 시각 (강조 표시)</summary>
+    [Parameter] public int? SelectedStart { get; set; }
+    [Parameter] public EventCallback<TlItem> OnStateClick { get; set; }
 
-    private ElementReference _scroll, _content;
+    private ElementReference _scroll, _scrub;
     private IJSObjectReference? _js;
+    private DotNetObjectReference<Timeline>? _self;
     private int _lastTime = -1;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) _js = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+        if (firstRender)
+        {
+            _js = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+            _self = DotNetObjectReference.Create(this);
+            await _js.InvokeVoidAsync("bindScrub", _scrub, _self);
+        }
         if (_js is not null && Follow && Zoom > 1 && Time != _lastTime && Model.Duration > 0)
             await _js.InvokeVoidAsync("keepInView", _scroll, (double)Time / Model.Duration);
         _lastTime = Time;
     }
 
-    private async Task OnClick(MouseEventArgs e)
-    {
-        if (_js is null) return;
-        var frac = await _js.InvokeAsync<double>("fractionX", _content, e.ClientX);
-        await OnSeek.InvokeAsync((int)Math.Round(frac * Model.Duration));
-    }
+    [JSInvokable]
+    public Task OnScrub(double frac) => OnSeek.InvokeAsync((int)Math.Round(frac * Model.Duration));
 
     public async ValueTask DisposeAsync()
     {
+        _self?.Dispose();
         if (_js is not null)
         {
             try { await _js.DisposeAsync(); }

@@ -14,6 +14,8 @@
 .input-name { color: #555; }
 .spacer { flex: 1; }
 .diag-link { color: #555; }
+.data-source { color: #555; }
+.data-source.warn { color: #c00; }
 
 /* 위: 영상 자리·변수 값 | 오른쪽 탭 */
 .upper { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; }
@@ -49,15 +51,25 @@
 .playbar .time { font-family: Consolas, monospace; margin: 0 8px; }
 .playbar .group { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: #555; }
 
-/* 타임라인 */
-.tl { display: flex; border-top: 1px solid #e5e5e5; }
+/* 선택한 액션 */
+.sel-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; padding: 3px 8px;
+           border: 1px solid #e0b400; border-radius: 4px; background: #fff8d6; font-family: Consolas, "Malgun Gothic", monospace; }
+.sel-bar .sel-diff { font-size: 15px; color: #8a5a00; }
+.sel-bar .muted { color: #777; }
+
+/* 타임라인 (끌어도 글자가 선택되지 않게) */
+.tl { display: flex; border-top: 1px solid #e5e5e5; user-select: none; }
+.tl-scrub { position: absolute; top: 0; left: 0; right: 0; cursor: ew-resize; touch-action: none; }
+.tl-scrub:hover { background: rgba(27, 110, 194, 0.08); }
+.it.bar.state { cursor: pointer; }
+.it.bar.state.selected { outline: 2px solid #e0b400; outline-offset: 0; z-index: 1; }
 .tl-labels { flex: 0 0 180px; border-right: 1px solid #ddd; }
 .tl-label { position: relative; box-sizing: border-box; border-bottom: 1px solid #eee; padding: 3px 6px; overflow: hidden; }
 .tl-label .name { font-weight: bold; }
 .tl-label small { color: #777; margin-left: 4px; }
 .tl-label .lane-name { position: absolute; right: 6px; font-size: 11px; color: #555; font-family: Consolas, monospace; }
 .tl-scroll { flex: 1; overflow-x: auto; overflow-y: hidden; }
-.tl-content { position: relative; min-width: 100%; cursor: pointer; }
+.tl-content { position: relative; min-width: 100%; }
 .tl-ruler { position: relative; border-bottom: 1px solid #ddd; }
 .tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid #ccc; padding-left: 2px; font-size: 11px; color: #888; font-family: Consolas, monospace; white-space: nowrap; }
 .tl-row { position: relative; box-sizing: border-box; border-bottom: 1px solid #eee; }

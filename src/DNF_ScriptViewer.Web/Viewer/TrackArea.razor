@@ -14,6 +14,10 @@
             var top = it.Lane * TimelineModel.LaneHeight + 3;
             switch (it.Kind)
             {
+                case ItemKind.Bar when IsState(it):
+                    <div class="it bar @it.Css @(it.Start == SelectedStart ? "selected" : "")" style="left:@P(it.Start);width:@P(it.End - it.Start);top:@(top)px"
+                         title="@it.Tip (누르면 선택)" @onclick="() => OnStateClick.InvokeAsync(it)">@it.Text</div>
+                    break;
                 case ItemKind.Bar:
                     <div class="it bar @it.Css" style="left:@P(it.Start);width:@P(it.End - it.Start);top:@(top)px" title="@it.Tip">@it.Text</div>
                     break;
@@ -35,17 +39,26 @@
 @code {
     [Parameter, EditorRequired] public TimelineModel Model { get; set; } = default!;
     [Parameter] public int Step { get; set; } = 1000;
+    /// <summary>선택한 액션 막대의 시작 시각 (강조)</summary>
+    [Parameter] public int? SelectedStart { get; set; }
+    [Parameter] public EventCallback<TlItem> OnStateClick { get; set; }
 
     private TimelineModel? _drawnModel;
     private int _drawnStep;
+    private int? _drawnSelected;
 
     private string P(double t) => TimelineModel.Pct(t, Model.Duration);
 
-    protected override bool ShouldRender() => !ReferenceEquals(_drawnModel, Model) || _drawnStep != Step;
+    /// <summary>상태 트랙의 액션 막대 (선택 가능)</summary>
+    public static bool IsState(TlItem it) => it.Kind == ItemKind.Bar && it.Css.StartsWith("state");
+
+    protected override bool ShouldRender() =>
+        !ReferenceEquals(_drawnModel, Model) || _drawnStep != Step || _drawnSelected != SelectedStart;
 
     protected override void OnAfterRender(bool firstRender)
     {
         _drawnModel = Model;
         _drawnStep = Step;
+        _drawnSelected = SelectedStart;
     }
 }

@@ -39,6 +39,11 @@
             <span class="input-name">입력: @_inputLabel</span>
             <span class="spacer"></span>
             <a class="diag-link" href="check">데이터 검증: 오류 @Count(Severity.Error) · 경고 @Count(Severity.Warning)</a>
+            @if (_canPickFolder)
+            {
+                <button title="PC의 Data 폴더를 한 번 고르면, 데이터를 고친 뒤 '다시 불러오기'만 눌러도 바로 반영 (읽기 전용)" @onclick="PickFolder">Data 폴더 열기</button>
+            }
+            <span class="data-source @(_folderError is null ? "" : "warn")">데이터: @(_folderError ?? (_folderName is null ? "빌드 사본" : $"폴더 {_folderName}"))</span>
             <button @onclick="LoadAsync">다시 불러오기</button>
             <button @onclick="() => _debugOpen = !_debugOpen">디버그 창 @(_debugOpen ? "닫기" : "열기")</button>
         }
@@ -126,7 +131,18 @@
                     <input type="checkbox" checked="@_showDelay" @onchange="ToggleDelay" /> 입력 지연 보기 (@_result.InputDelay ms)
                 </label>
             </div>
-            <Timeline Model="_model" Time="_t" Zoom="_zoom" Follow="Playing" OnSeek="Seek" />
+            @if (_selected is { } sel)
+            {
+                <div class="sel-bar">
+                    <span>선택한 액션 <b>@sel.Text</b> 시작 @sel.Start ms</span>
+                    <span>현재 @_t ms − 시작 = <b class="sel-diff">@(_t - sel.Start) ms</b></span>
+                    <span class="muted">시뮬레이션 길이 @(sel.End - sel.Start) ms</span>
+                    <button title="선택한 액션의 시작으로 이동" @onclick="() => Seek(sel.Start)">시작으로</button>
+                    <button title="선택 해제" @onclick="() => _selected = null">선택 해제</button>
+                </div>
+            }
+            <Timeline Model="_model" Time="_t" Zoom="_zoom" Follow="Playing" OnSeek="Seek"
+                      SelectedStart="_selected?.Start" OnStateClick="SelectState" />
         </div>
 
         @if (_debugOpen)
@@ -159,6 +175,17 @@
     private double _zoom = 1;
     private bool _debugOpen = true;
 
+    /// <summary>타임라인에서 누른 액션 막대 — 현재 시각과 그 액션 시작의 차이(측정한 액션 길이)를 보여 줌</summary>
+    private TlItem? _selected;
+
+    private void SelectState(TlItem it) => _selected = _selected?.Start == it.Start ? null : it;
+
+    // 다시 계산한 뒤에도 같은 시작·같은 액션의 막대가 있으면 선택 유지 (다시 불러오기로 값을 고치며 볼 때)
+    private void KeepSelection() =>
+        _selected = _selected is { } s
+            ? _model?.Rows.SelectMany(r => r.Items).FirstOrDefault(i => TrackArea.IsState(i) && i.Start == s.Start && i.Text == s.Text)
+            : null;
+
     /// <summary>입력 지연 보기: 끄면(기본) 입력을 런타임이 받은 시각에, 켜면 녹화 시각 + 지연 꼬리로 표시</summary>
     private bool _showDelay;
 
@@ -166,6 +193,7 @@
     {
         _showDelay = e.Value is true;
         if (_set is not null && _result is not null) _model = TimelineModel.Build(_set, _result, _input, _showDelay);
+        KeepSelection();
     }
 
     // 재생: 실제 경과 시간 × 속도. 이동·속도 변경 때 기준점을 다시 잡음
@@ -185,7 +213,19 @@
     {
         StopPlay();
         var prevName = _seg?.Name;
-        var set = await DataLoader.LoadAsync(new HttpDataSource(Http));
+        DataSet set;
+        try
+        {
+            IDataSource source = _folderName is not null && _js is not null ? new FolderDataSource(_js) : new HttpDataSource(Http);
+            set = await DataLoader.LoadAsync(source);
+        }
+        catch (JSException e)
+        {
+            // 폴더 권한이 사라지는 등 폴더를 읽지 못하면 빌드 사본으로 돌아감
+            _folderError = $"폴더를 읽지 못함 ({e.Message}) — 빌드 사본 사용 중, Data 폴더를 다시 열어 주세요";
+            _folderName = null;
+            set = await DataLoader.LoadAsync(new HttpDataSource(Http));
+        }
         DataValidator.Validate(set);
         _set = set;
         _tests = await LoadTestListAsync();
@@ -226,6 +266,7 @@
         _result = SegmentRunner.Run(_set, _seg, _input);
         _model = TimelineModel.Build(_set, _result, _input, _showDelay);
         _t = keepTime ? Math.Clamp(_t, 0, _result.DurationMs) : 0;
+        if (keepTime) KeepSelection(); else _selected = null;
     }
 
     // 배포물(Release)에는 테스트 목록이 없음. 없는 경로에 index.html이 돌아오는 서버도 있어 '<'로 시작하면 없는 것으로 봄
@@ -251,6 +292,29 @@
         return list;
     }
 
+    // ---------------- 데이터 폴더 ----------------
+
+    private bool _canPickFolder;
+    private string? _folderName;
+    private string? _folderError;
+
+    // 브라우저 폴더 열기로 Data 폴더를 고름. ActionScript.xml이 없으면 Data 폴더가 아닌 것으로 보고 빌드 사본 유지
+    private async Task PickFolder()
+    {
+        if (_js is null) return;
+        var name = await _js.InvokeAsync<string?>("pickDataFolder");
+        if (name is null) return; // 취소
+        if (await _js.InvokeAsync<string?>("readDataFile", DataLoader.ActionScriptFile) is null)
+        {
+            _folderError = $"'{name}' 폴더에 {DataLoader.ActionScriptFile}이 없음 — Data 폴더를 골라 주세요 (빌드 사본 사용 중)";
+            _folderName = null;
+            return;
+        }
+        _folderError = null;
+        _folderName = name;
+        await LoadAsync();
+    }
+
     // ---------------- 영상 ----------------
 
     private IJSObjectReference? _js;
@@ -273,6 +337,8 @@
         {
             _js = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
             _self = DotNetObjectReference.Create(this);
+            _canPickFolder = await _js.InvokeAsync<bool>("canPickFolder");
+            if (_canPickFolder) StateHasChanged();
         }
         if (!_videoBound && _result is not null && _fileInput.Id is not null)
         {

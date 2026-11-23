@@ -32,4 +32,24 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    확인용 테스트 입력(실제 데이터 아님)은 Debug 빌드에서만 wwwroot/TestInputs/로 복사해 뷰어에서 고를 수 있게 함.
+    Release(배포물)에서는 처음부터 빌드 대상에서 빼서 포함하지 않음
+    (빌드 도중 폴더를 지우면 이미 목록에 오른 파일을 찾지 못해 Release 게시가 실패함 — 2026-11-23)
+  -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <TestInputData Include="..\..\tools\DNF_ScriptViewer.Check\TestInputs\*.xml;..\..\tools\DNF_ScriptViewer.Check\TestInputs\tests.txt" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Content Remove="wwwroot\TestInputs\**" />
+  </ItemGroup>
+  <Target Name="CopyTestInputs" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Debug'">
+    <RemoveDir Directories="wwwroot\TestInputs" />
+    <Copy SourceFiles="@(TestInputData)" DestinationFolder="wwwroot\TestInputs" />
+    <ItemGroup>
+      <Content Remove="wwwroot\TestInputs\**" />
+      <Content Include="wwwroot\TestInputs\**" />
+    </ItemGroup>
+  </Target>
+
 </Project>

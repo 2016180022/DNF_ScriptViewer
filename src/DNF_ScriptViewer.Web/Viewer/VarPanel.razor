@@ -1,0 +1,48 @@
+@* 재생 시점의 변수 값. 마지막으로 바뀐 뒤 85ms(5프레임)가 지나기 전까지 강조 *@
+@using DNF_ScriptViewer.Core.Loading
+@using DNF_ScriptViewer.Core.Runtime
+
+<section class="vars">
+    <div class="panel-title">변수 값 <small>@Time ms</small></div>
+    <div class="var-grid">
+        @{
+            var now = Result.VarsAt(Time);
+            var last = LastChangeAt(Time);
+        }
+        @foreach (var name in Names())
+        {
+            var v = now.GetValueOrDefault(name, RtValue.None);
+            var has = last.TryGetValue(name, out var ct);
+            var recent = has && Time - ct < HighlightMs;
+            <div class="var @(recent ? "changed" : "")" title="@(has ? $"마지막 변화 {ct}ms" : "변화 없음")"><span>@name</span><b>@v</b></div>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>강조 유지 시간: 5프레임(60fps 1프레임 17ms)</summary>
+    private const int HighlightMs = TimelineModel.FrameMs * 5;
+
+    [Parameter, EditorRequired] public DataSet Set { get; set; } = default!;
+    [Parameter, EditorRequired] public SegmentResult Result { get; set; } = default!;
+    [Parameter] public int Time { get; set; }
+
+    // 순서: ActionScript에 선언한 순서 → 그 밖에 결과에만 있는 변수
+    private IEnumerable<string> Names()
+    {
+        var declared = Set.ActionScript?.Variables.Select(v => v.Name) ?? Enumerable.Empty<string>();
+        return declared.Concat(Result.InitialVars.Keys).Concat(Result.Vars.Select(v => v.Name)).Distinct();
+    }
+
+    // 변수마다 시각 t 이전(포함)의 마지막 변화 시각
+    private Dictionary<string, int> LastChangeAt(int t)
+    {
+        var last = new Dictionary<string, int>();
+        foreach (var c in Result.Vars)
+        {
+            if (c.Time > t) break;
+            last[c.Name] = c.Time;
+        }
+        return last;
+    }
+}

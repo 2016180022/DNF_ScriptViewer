@@ -88,7 +88,7 @@ code {
     text-align: start;
 }
 /* ===== DNF_ScriptViewer: 검증 결과 페이지 ===== */
-body { font-family: "Malgun Gothic", sans-serif; margin: 1.5rem; }
+body { font-family: "Malgun Gothic", sans-serif; margin: 0; }
 .sub { color: #666; }
 details { margin: 0.8rem 0; }
 summary { font-weight: bold; cursor: pointer; font-size: 1.1rem; }

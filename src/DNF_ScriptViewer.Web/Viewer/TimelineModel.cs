@@ -1,0 +1,147 @@
+using DNF_ScriptViewer.Core.Loading;
+using DNF_ScriptViewer.Core.Model;
+using DNF_ScriptViewer.Core.Runtime;
+
+namespace DNF_ScriptViewer.Web.Viewer;
+
+public enum ItemKind { Bar, Line, Dot }
+
+/// <summary>타임라인 한 칸의 그림 요소. 시간은 구간 시작 기준 ms, Lane은 트랙 안의 줄 번호</summary>
+public sealed record TlItem(ItemKind Kind, int Start, int End, int Lane, string Css, string Text, string Tip);
+
+/// <summary>트랙 하나. LaneLabels가 있으면 줄마다 이름을 붙임 (입력 트랙의 커맨드 이름)</summary>
+public sealed record TlRow(string Label, string? Sub, int Lanes, List<TlItem> Items, IReadOnlyList<string>? LaneLabels = null)
+{
+    public int Height => Lanes * TimelineModel.LaneHeight + 6;
+}
+
+/// <summary>런타임 결과 → 타임라인 트랙. 결과가 바뀔 때만 한 번 만들고, 재생 중에는 다시 만들지 않음</summary>
+public sealed class TimelineModel
+{
+    public const int LaneHeight = 18;
+    public const int RulerHeight = 20;
+
+    /// <summary>Mark 대조에서 이보다 크게 어긋나면 표시 (60fps 1프레임 ≈ 17ms)</summary>
+    public const int FrameMs = 17;
+
+    public required int Duration { get; init; }
+    public required List<TlRow> Rows { get; init; }
+
+    public static TimelineModel Build(DataSet set, SegmentResult r, InputSequence? input) => new()
+    {
+        Duration = r.DurationMs,
+        Rows = new List<TlRow>
+        {
+            MarkRow(r),
+            StateRow(set, r),
+            InputRow(r, input),
+            HitRow(r),
+            BuffRow("버프 (플레이어)", r.Buffs.Where(b => b.Target == BuffTarget.Player), r.DurationMs),
+            BuffRow("상태 이상 (허수아비)", r.Buffs.Where(b => b.Target == BuffTarget.Enemy), r.DurationMs),
+        },
+    };
+
+    // 원작 Mark 시각에 세로선, 라벨은 상태 이름과 차이(시뮬레이션 - 원작). 라벨이 겹치지 않게 두 줄을 번갈아 씀
+    private static TlRow MarkRow(SegmentResult r)
+    {
+        var items = new List<TlItem>();
+        var i = 0;
+        foreach (var m in r.Marks)
+        {
+            if (m.Mark.Time is not int mt) continue;
+            var diffText = m.DiffMs is int d ? $"{d:+0;-0;0}" : "없음";
+            var off = m.DiffMs is not int dd || Math.Abs(dd) > FrameMs;
+            items.Add(new TlItem(ItemKind.Line, mt, mt, i % 2, off ? "mark off" : "mark",
+                $"{m.Mark.State} {diffText}",
+                $"원작 {mt}ms {m.Mark.State} · 시뮬레이션 {(m.SimTime?.ToString() ?? "없음")} · 차이 {diffText}ms"));
+            i++;
+        }
+        return new TlRow("Mark 대조", "시뮬−원작", 2, items);
+    }
+
+    // 액션마다 막대. 스킬 키가 있는 액션은 다른 색, 같은 액션 재진입(Loop)은 막대 안 경계선
+    private static TlRow StateRow(DataSet set, SegmentResult r)
+    {
+        var items = new List<TlItem>();
+        foreach (var s in r.States)
+        {
+            var key = set.ActionScript?.Actions.GetValueOrDefault(s.State)?.Attrs["SkillKey"];
+            var isSkill = !string.IsNullOrEmpty(key) && key != "None";
+            items.Add(new TlItem(ItemKind.Bar, s.Start, s.End, 0, isSkill ? "state skill" : "state", s.State,
+                $"{s.State} {s.Start}~{s.End}ms{(s.LoopCount > 0 ? $" · Loop {s.LoopCount}회" : "")}"));
+        }
+        foreach (var t in r.Transitions.Where(t => t.From == t.To))
+            items.Add(new TlItem(ItemKind.Line, t.Time, t.Time, 0, "loop", "", $"{t.Time}ms {t.From} 재진입"));
+        return new TlRow("상태", null, 1, items);
+    }
+
+    // 커맨드마다 한 줄. 눌림은 점(채움 = 사용, 빈 점 = 버림·안 씀), Hold는 막대. 사용/버림 상세는 디버그 창
+    private static TlRow InputRow(SegmentResult r, InputSequence? input)
+    {
+        var cmds = new List<string>();
+        int Lane(string cmd)
+        {
+            var i = cmds.IndexOf(cmd);
+            if (i >= 0) return i;
+            cmds.Add(cmd);
+            return cmds.Count - 1;
+        }
+
+        var items = new List<TlItem>();
+        foreach (var u in r.Inputs) Lane(u.Command);
+        if (input is not null)
+            foreach (var e in input.Inputs)
+                if (e.Time is int et && e.Hold is int h && h > 0)
+                    items.Add(new TlItem(ItemKind.Bar, et, et + h, Lane(e.Command), "hold", "",
+                        $"{e.Command} 누르고 있음 {et}~{et + h}ms"));
+        foreach (var u in r.Inputs)
+        {
+            var (css, res) = u.Result switch
+            {
+                InputResult.Used => ("in used", $"사용 {u.ResultTime}ms"),
+                InputResult.Discarded => ("in discarded", $"버림 {u.ResultTime}ms (상태 변경)"),
+                _ => ("in unused", "안 씀"),
+            };
+            items.Add(new TlItem(ItemKind.Dot, u.PressTime, u.PressTime, Lane(u.Command), css, "",
+                $"{u.Command} 눌림 {u.PressTime}ms → {res}"));
+        }
+        return new TlRow("입력", cmds.Count == 0 ? "없음" : null, Math.Max(1, cmds.Count), items, cmds);
+    }
+
+    private static TlRow HitRow(SegmentResult r)
+    {
+        var items = r.Hits.Select(h => new TlItem(ItemKind.Line, h.Time, h.Time, 0, "hit", "",
+            $"{h.Time}ms {h.BuffKey} {h.BuffName} · {h.BasePercent:N1}% × {h.Multiplier:0.###} = {h.DamagePercent:N0}%")).ToList();
+        return new TlRow("타격", $"{r.Hits.Count}회 · {r.TotalDamagePercent:N0}%", 1, items);
+    }
+
+    // 버프 키마다 한 줄 (같은 버프의 갱신·중첩은 같은 줄에). 끝 시각이 없으면 구간 끝까지
+    private static TlRow BuffRow(string label, IEnumerable<BuffSpan> spans, int duration)
+    {
+        var keys = new List<int>();
+        var items = new List<TlItem>();
+        foreach (var b in spans.OrderBy(b => b.Start))
+        {
+            var lane = keys.IndexOf(b.BuffKey);
+            if (lane < 0) { keys.Add(b.BuffKey); lane = keys.Count - 1; }
+            var end = Math.Max(b.End ?? duration, b.Start + 1);
+            items.Add(new TlItem(ItemKind.Bar, b.Start, end, lane, "buff", b.Name,
+                $"{b.BuffKey} {b.Name} {b.Start}~{(b.End?.ToString() ?? "끝까지")}ms"));
+        }
+        return new TlRow(label, keys.Count == 0 ? "없음" : null, Math.Max(1, keys.Count), items,
+            keys.Count > 0 ? keys.Select(k => k.ToString()).ToList() : null);
+    }
+
+    /// <summary>시각 → 가로 위치(%) 문자열 (문화권과 무관하게 소수점은 '.')</summary>
+    public static string Pct(double t, int duration) =>
+        (duration > 0 ? t * 100.0 / duration : 0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    /// <summary>눈금 간격: 화면에 보이는 길이(구간 길이 / 확대 배율)에 눈금이 14개 이하가 되게</summary>
+    public static int RulerStep(int duration, double zoom)
+    {
+        var visible = duration / Math.Max(1, zoom);
+        foreach (var s in new[] { 10, 20, 50, 100, 200, 500, 1000, 2000, 5000 })
+            if (visible / s <= 14) return s;
+        return 10000;
+    }
+}

@@ -106,6 +106,39 @@
 .detail .d-t { width: 64px; color: #888; }
 .detail .d-v { margin-left: auto; }
 
+/* 데이터 링크 탭: 허수아비 → 링크 체인 */
+.link-tab { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px;
+            font-family: Consolas, "Malgun Gothic", monospace; font-size: 12px; }
+.link-tab .muted { color: #888; }
+.link-tab .small { font-size: 12px; }
+.link-tab .warn { color: #c00; }
+.link-table { width: 100%; border-collapse: collapse; }
+.link-table th { text-align: left; font-weight: normal; color: #555; background: #f4f4f4; padding: 2px 6px; }
+.link-table td { padding: 2px 6px; border-top: 1px solid #eee; }
+.link-table tr.future td { color: #aaa; }
+.chain { border: 1px solid #ddd; border-left: 4px solid #ccc; border-radius: 4px; padding: 4px 6px; margin-bottom: 6px; background: #fff; }
+.chain.fired { border-left-color: #2a9d4b; }
+.ch-skill { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 2px 6px; margin: -4px -6px 3px;
+            background: #eef4fc; border-bottom: 1px solid #c9d6ea; }
+.ch-skill-name { font-size: 14px; font-weight: bold; color: #1b4f8a; }
+.ch-skill-meta { color: #4a6280; }
+.ch-fired { margin-left: auto; color: #2a7a40; }
+.ch-frame { font-size: 11px; }
+.ch-buff { margin: 3px 0 0 8px; padding-left: 6px; border-left: 2px solid #e3e3e3; }
+.ch-desc { margin: 1px 0 1px 10px; color: #333; }
+.ch-desc-v { color: #145c2c; font-weight: bold; }
+.ch-values { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 1px 0 1px 10px; }
+.ex-line { cursor: pointer; border-bottom: 1px dotted #bbb; user-select: none; }
+.ex-line:hover, .ex-line.open { background: #f1edfb; }
+.ex-label { color: #5b3cc4; margin-right: 4px; }
+.ex-value { color: #145c2c; font-weight: bold; }
+.ex-line.ch-passive { color: #333; }
+.ex-line.ch-passive.off { color: #aaa; text-decoration: line-through; }
+.ex-detail { flex-basis: 100%; margin: 1px 0 3px; padding: 3px 8px; background: #f7f5fd; border-left: 3px solid #b9a8ea; color: #333; }
+.ex-detail .ex-title { color: #5b3cc4; }
+.ex-detail .ex-term { margin-left: 12px; color: #555; }
+.ch-result { margin-left: 10px; font-weight: bold; color: #8a3b00; }
+
 /* 브랜치 보기 목록 */
 .branch-list { width: 100%; border-collapse: collapse; font-family: Consolas, "Malgun Gothic", monospace; font-size: 12px; }
 .branch-list th { position: sticky; top: 0; background: #f4f4f4; text-align: left; font-weight: normal; color: #555; padding: 2px 6px; }

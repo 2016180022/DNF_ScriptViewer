@@ -96,16 +96,20 @@
                 <div class="side-tabs">
                     <button class="@(_tab == 0 ? "on" : "")" @onclick="() => _tab = 0">스크립트</button>
                     <button class="@(_tab == 1 ? "on" : "")" @onclick="() => _tab = 1">스테이트 브랜치</button>
-                    <button class="later" title="작업 예정 9번">데이터 링크</button>
+                    <button class="@(_tab == 2 ? "on" : "")" @onclick="() => _tab = 2">데이터 링크</button>
                 </div>
                 <div class="side-body">
                     @if (_tab == 0)
                     {
                         <ScriptTab Source="_set.ActionScriptSource" Script="_set.ActionScript" Probe="probe" OnSeek="Seek" />
                     }
-                    else
+                    else if (_tab == 1)
                     {
                         <BranchTab Set="_set" Result="_result" Probe="probe" Time="_t" OnSeek="Seek" />
+                    }
+                    else
+                    {
+                        <DataLinkTab Set="_set" Seg="_seg" Result="_result" Probe="probe" Time="_t" />
                     }
                 </div>
             </section>
@@ -182,7 +186,7 @@
     private double _speed = 1;
     private double _zoom = 1;
     private bool _debugOpen = true;
-    private int _tab; // 오른쪽 탭: 0 스크립트, 1 스테이트 브랜치
+    private int _tab; // 오른쪽 탭: 0 스크립트, 1 스테이트 브랜치, 2 데이터 링크
 
     /// <summary>타임라인에서 누른 액션 막대 — 현재 시각과 그 액션 시작의 차이(측정한 액션 길이)를 보여 줌</summary>
     private TlItem? _selected;

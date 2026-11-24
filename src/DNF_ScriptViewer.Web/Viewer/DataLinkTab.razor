@@ -1,0 +1,197 @@
+@using DNF_ScriptViewer.Core.Loading
+@using DNF_ScriptViewer.Core.Model
+@using DNF_ScriptViewer.Core.Runtime
+
+@* 데이터 링크 탭:
+   ① 허수아비 — 피해 합계(지금까지 / 구간 전체), 스킬별 합계, 지금 걸려 있는 상태 이상
+   ② 링크 체인 — 현재 액션의 BuffFrame마다: SkillInfo 스킬(강조) → BuffKey → BuffInfo 버프와 수치 / 패시브 배율 / 1타 피해.
+      수치는 이름과 값만, 누르면 식·getSkillValue 풀이(Base·Grows 계산)가 펼쳐짐 *@
+@if (Set is null || Seg is null || Result is null)
+{
+    <div class="side-body placeholder">결과가 없음</div>
+}
+else
+{
+    <div class="link-tab">
+        @* ① 허수아비 *@
+        <div class="bt-section">
+            @{
+                var done = Result.Hits.Where(h => h.Time <= Time).ToList();
+                var bySkill = Result.Hits.GroupBy(h => h.SkillKey).OrderBy(g => g.Min(h => h.Time)).ToList();
+                var onTarget = Result.Buffs.Where(b => b.Target == BuffTarget.Enemy && b.Start <= Time && (b.End is null || b.End > Time))
+                    .GroupBy(b => b.BuffKey).ToList();
+            }
+            <div class="bt-title">
+                허수아비
+                <small>피해 합계 <b>@done.Sum(h => h.DamagePercent).ToString("#,0.#")%</b> / 구간 전체 @Result.TotalDamagePercent.ToString("#,0.#")% · 타격 @done.Count / @(Result.Hits.Count)회</small>
+            </div>
+            <table class="link-table">
+                <thead><tr><th>스킬</th><th>타격</th><th>지금까지</th><th>구간 전체</th></tr></thead>
+                <tbody>
+                    @foreach (var g in bySkill)
+                    {
+                        var now = g.Where(h => h.Time <= Time).ToList();
+                        <tr class="@(now.Count == 0 ? "future" : "")">
+                            <td>@SkillName(g.Key) (@g.Key)</td>
+                            <td>@now.Count / @g.Count()</td>
+                            <td>@now.Sum(h => h.DamagePercent).ToString("#,0.#")%</td>
+                            <td>@g.Sum(h => h.DamagePercent).ToString("#,0.#")%</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="d-head">지금 걸려 있는 상태 이상 @onTarget.Count</div>
+            @foreach (var g in onTarget)
+            {
+                var last = g.Max(b => b.End ?? int.MaxValue);
+                <div class="d-row">
+                    <span>@g.First().Name (@g.Key)@(g.Count() > 1 ? $" ×{g.Count()}" : "")</span>
+                    <span class="d-v">@(last == int.MaxValue ? "구간 끝까지" : $"~{last} ms (남은 {last - Time} ms)")</span>
+                </div>
+            }
+        </div>
+
+        @* ② 링크 체인 *@
+        @if (Probe is { } p)
+        {
+            var chains = DataLink.ForAction(Set, Seg, p.Action);
+            var owners = BranchProbe.Owners(Set.ActionScript!);
+            <div class="bt-section">
+                <div class="bt-title">링크 체인 <b>@p.Action.Name</b> <small>BuffFrame @(chains.Count)개 · 구간 세팅(레벨·VP) 기준 · 수치를 누르면 계산식 상세</small></div>
+                @if (chains.Count == 0)
+                {
+                    <div class="muted small">이 액션에는 BuffFrame이 없음</div>
+                }
+                @foreach (var c in chains)
+                {
+                    var fired = Fired(c.Frame, p.Span, owners);
+                    <div class="chain @(fired.Now > 0 ? "fired" : "")">
+                        @* SkillInfo를 맨 위에 강조 *@
+                        @if (c.Skill is { } sk)
+                        {
+                            <div class="ch-skill">
+                                <span class="ch-skill-name">@sk.Name</span>
+                                <span class="ch-skill-meta">SkillInfo @sk.Key · Lv.@c.Level@(c.VP > 0 ? $" · VP{c.VP}" : "") · BuffKey [@string.Join(", ", sk.BuffKeys)]</span>
+                                <span class="ch-fired">이 회차 발동 @fired.Now / @fired.Total</span>
+                            </div>
+                        }
+                        <div class="ch-frame muted">
+                            @foreach (var af in c.Parents)
+                            {
+                                <span title="@(af.Condition is { Length: > 0 } cond ? $"Condition {cond}" : null)">AttackFrame @af.AttackType (줄 @af.Src.Line) ›</span>
+                            }
+                            <span>BuffFrame SkillKey @(c.Frame.SkillKey?.ToString() ?? "?") · BuffIndex "@c.Frame.BuffIndexRaw" (줄 @c.Frame.Src.Line)</span>
+                        </div>
+                        @if (c.Problem is { } prob)
+                        {
+                            <div class="warn">@prob</div>
+                        }
+                        else
+                        {
+                            @* 같은 BuffIndex가 지연만 다르게 여러 번이면 한 번만 풀고 지연 목록으로 (오픈 파이어 0(200) 0(400) … ) *@
+                            @foreach (var grp in c.Buffs.GroupBy(b => b.Index))
+                            {
+                                var lb = grp.First();
+                                var delays = grp.Select(b => b.DelayMs).ToList();
+                                <div class="ch-buff">
+                                    <div>
+                                        [@lb.Index]@(delays.Count > 1 ? $" ×{delays.Count} (+{string.Join(", +", delays)}ms)" : delays[0] > 0 ? $" +{delays[0]}ms" : "")
+                                        @if (lb.Buff is { } b)
+                                        {
+                                            <span>→ <b>@b.Name</b> <span class="muted">@b.Key · @b.BuffTypeRaw@(b.Group.Length > 0 ? $" · Group {b.Group}" : "")</span></span>
+                                        }
+                                        else
+                                        {
+                                            <span>→ BuffKey @(lb.BuffKey?.ToString() ?? "?")</span>
+                                        }
+                                    </div>
+                                    @if (lb.Problem is { } bp)
+                                    {
+                                        <div class="warn">@bp</div>
+                                    }
+                                    @if (lb.Buff is { Desc.Length: > 0 } db)
+                                    {
+                                        <div class="ch-desc">@foreach (var (text, val) in Desc(db, lb)){<span class="@(val ? "ch-desc-v" : "")">@text</span>}</div>
+                                    }
+                                    <div class="ch-values">
+                                        @foreach (var ex in lb.Params.Append(lb.Remain).OfType<ExprExplain>())
+                                        {
+                                            <ExprLine @key="@($"{c.Frame.Src.Line}:{lb.Index}:{ex.Label}")" Explain="ex" />
+                                        }
+                                    </div>
+                                    @if (lb.Buff?.BuffType == BuffType.Attack)
+                                    {
+                                        <div class="ch-values">
+                                            @foreach (var pt in lb.Passives)
+                                            {
+                                                <ExprLine @key="@($"{c.Frame.Src.Line}:{lb.Index}:p{pt.Edit.Key}")" Explain="pt.Percent"
+                                                          Css="@("ch-passive" + (pt.Learned ? "" : " off"))"
+                                                          Head="@($"× {pt.Edit.Name} {(pt.Learned ? $"+{pt.Percent.Value:0.##}%" : "배우지 않음")}")"
+                                                          Title="@($"패시브 {pt.Edit.Name} ({pt.Edit.Key}){(pt.Skill is { } ps ? $" · {ps.Name} ({ps.Key})" : "")}")" />
+                                            }
+                                        </div>
+                                        var basePct = lb.Params.FirstOrDefault()?.Value;
+                                        <div class="ch-result">
+                                            = 1타 피해 @(basePct is double bv ? $"{bv:#,0.##}% × {lb.Multiplier:0.###} = {bv * lb.Multiplier:#,0.#}%" : "계산 불가")
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public DataSet? Set { get; set; }
+    [Parameter] public SegmentDef? Seg { get; set; }
+    [Parameter] public SegmentResult? Result { get; set; }
+    [Parameter] public ProbeResult? Probe { get; set; }
+    [Parameter] public int Time { get; set; }
+
+    private string SkillName(int key) => Set?.SkillInfo?.Skills.GetValueOrDefault(key)?.Name ?? key.ToString();
+
+    /// <summary>
+    /// 버프 Desc의 {ParamN}·{Remain}을 값으로 바꾼 조각 (값 조각은 true). 식에 데이터 함수가 하나면 "값(ValueN)"
+    /// — 예: "폭발 공격력 {Param01}% (총 {Param02}회)" → "폭발 공격력 61,004(Value1)% (총 6(Value2)회)".
+    /// {Remain}은 Desc가 초 단위로 쓰므로 ms ÷ 1000. 모르는 치환자는 그대로
+    /// </summary>
+    private static List<(string Text, bool Value)> Desc(BuffDef b, LinkBuff lb)
+    {
+        var parts = new List<(string, bool)>();
+        var s = b.Desc;
+        var i = 0;
+        while (i < s.Length)
+        {
+            var open = s.IndexOf('{', i);
+            var close = open < 0 ? -1 : s.IndexOf('}', open);
+            if (open < 0 || close < 0) { parts.Add((s[i..], false)); break; }
+            if (open > i) parts.Add((s[i..open], false));
+            var name = s[(open + 1)..close];
+            ExprExplain? ex = name == "Remain" ? lb.Remain : lb.Params.FirstOrDefault(p => p.Label == name);
+            parts.Add(ex is null ? ($"{{{name}}}", false) : (DescValue(ex, name == "Remain"), true));
+            i = close + 1;
+        }
+        return parts;
+    }
+
+    private static string DescValue(ExprExplain ex, bool seconds)
+    {
+        if (ex.Value is not double v) return ex.Text; // 글자 값
+        var shown = seconds ? v / 1000 : v;
+        var text = shown.ToString("#,0.###", System.Globalization.CultureInfo.InvariantCulture); // 수치 블록과 같은 쉼표 표기
+        return ex.Terms.Count == 1 ? $"{text}({ex.Terms[0].Item})" : text;
+    }
+
+    // 이 BuffFrame이 현재 회차(구간)에서 발동시킨 기록 수: t까지 / 전체 (타격 + 버프·상태 이상)
+    private (int Now, int Total) Fired(BuffFrameNode bf, StateSpan span, IReadOnlyDictionary<int, string> owners)
+    {
+        var times = Result!.Hits.Where(h => h.Src == bf.Src).Select(h => h.Time)
+            .Concat(Result.Buffs.Where(b => b.Src == bf.Src).Select(b => b.Start))
+            .Where(t => BranchProbe.OwnerSpan(Result, owners, bf.Src, t) == span).ToList();
+        return (times.Count(t => t <= Time), times.Count);
+    }
+}

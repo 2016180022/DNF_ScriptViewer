@@ -1,0 +1,63 @@
+@using DNF_ScriptViewer.Core.Runtime
+
+@* 수치 하나: 이름과 값만 ("Param01 11,146"). 누르면 아래에 계산식 상세가 펼쳐짐:
+   Param01 = getSkillValue(805, 1) = 61,004
+     오픈 파이어(Lv.24) Value1 [18301(Base) + 1856.6531(Grows) * (24 - 1)(Lv.)] *@
+<span class="ex-line @Css @(_open ? "open" : "")" title="누르면 계산식 상세" @onclick="() => _open = !_open">
+    @if (Head is not null)
+    {
+        @Head
+    }
+    else
+    {
+        <span class="ex-label">@Explain.Label</span>
+        @if (Explain.Value is double v)
+        {
+            <span class="ex-value">@v.ToString("#,0.###")</span>
+        }
+        else if (Explain.Terms.Count > 0)
+        {
+            <span class="warn">계산 불가</span>
+        }
+        else
+        {
+            <span>@Explain.Text</span> @* 글자 값 (감전 Param01 Shock 등) *@
+        }
+    }
+</span>
+@if (_open)
+{
+    <div class="ex-detail">
+        @if (Title is not null)
+        {
+            <div class="ex-title">@Title</div>
+        }
+        <div>@Explain.Label = @Explain.Text@(Explain.Value is double fv ? $" = {fv:#,0.###}" : "")</div>
+        @foreach (var t in Explain.Terms)
+        {
+            <div class="ex-term">@Term(t)</div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ExprExplain Explain { get; set; } = default!;
+    /// <summary>접힌 상태에 보일 글자 (없으면 "이름 값")</summary>
+    [Parameter] public string? Head { get; set; }
+    /// <summary>펼친 상세 맨 위 제목 (패시브 키·스킬 등)</summary>
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Css { get; set; }
+
+    private bool _open;
+
+    /// <summary>"오픈 파이어(Lv.24) Value1 [18301(Base) + 1856.6531(Grows) * (24 - 1)(Lv.)]"</summary>
+    private static string Term(ValueTerm t)
+    {
+        var head = $"{t.SkillName}(Lv.{t.Level}) {t.Item}";
+        if (t.RowValue is { } rv) return $"{head} [{rv}(Lv.{t.Level} 값)]";
+        if (t.Base is null) return $"{head} [값 없음 — SkillInfo 확인]";
+        return t.Level == 1 || t.Grows is null or "0"
+            ? $"{head} [{t.Base}(Base)]"
+            : $"{head} [{t.Base}(Base) + {t.Grows}(Grows) * ({t.Level} - 1)(Lv.)]";
+    }
+}

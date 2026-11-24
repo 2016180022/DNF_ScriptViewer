@@ -355,6 +355,8 @@ public static partial class DataValidator
             foreach (var video in g.Videos)
                 if (video.Source.Contains('{'))
                     _d.Pending("SEG011", video.Src, $"영상 {video.Id}: Source가 아직 자리 표시({video.Source})");
+            foreach (var video in g.Videos.Where(v => v.InputDelay is < 0))
+                _d.Warn("SEG015", video.Src, $"영상 {video.Id}: InputDelay({video.InputDelay})가 음수 — 입력보다 먼저 반응할 수 없음");
 
             foreach (var s in g.DefaultSettings) CheckSetting(s, "DefaultSetting");
 

@@ -29,7 +29,8 @@ public sealed record BuffSpan(int BuffKey, string Name, BuffTarget Target, int S
 
 public enum InputResult { Used, Discarded, Unused }
 
-/// <summary>입력 눌림의 결과: 브랜치가 씀 / 상태가 바뀌어 버림 / 구간 끝까지 안 씀</summary>
+/// <summary>입력 눌림의 결과: 브랜치가 씀 / 상태가 바뀌어 버림 / 구간 끝까지 안 씀.
+/// PressTime은 런타임이 눌림을 등록한 시각(녹화 시각 + 입력 지연), Src는 입력 시퀀스의 줄</summary>
 public sealed record InputUse(int PressTime, string Command, InputResult Result, int? ResultTime, SourceRef Src, SourceRef? UsedBy);
 
 /// <summary>조건은 참이었지만 타지 않은 브랜치 (미구현 ActionIgnore, 쿨타임, 대상 액션 없음). 같은 상태 안에서는 처음 한 번만 기록</summary>
@@ -48,6 +49,8 @@ public sealed class SegmentResult
 {
     public required string Segment { get; init; }
     public required int DurationMs { get; init; }
+    /// <summary>영상의 입력 지연(ms). 녹화 시각 = PressTime - InputDelay</summary>
+    public int InputDelay { get; init; }
     public Dictionary<string, RtValue> InitialVars { get; } = new();
     public List<StateSpan> States { get; } = new();
     public List<Transition> Transitions { get; } = new();

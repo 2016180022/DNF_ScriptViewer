@@ -1,0 +1,470 @@
+@page "/"
+@using System.Diagnostics
+@using DNF_ScriptViewer.Core.Diagnostics
+@using DNF_ScriptViewer.Core.Loading
+@using DNF_ScriptViewer.Core.Model
+@using DNF_ScriptViewer.Core.Runtime
+@using DNF_ScriptViewer.Core.Validation
+@using DNF_ScriptViewer.Web.Viewer
+@inject HttpClient Http
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>DNF_ScriptViewer</PageTitle>
+
+<div class="viewer">
+    <header class="topbar">
+        <span class="app-title">DNF_ScriptViewer</span>
+        @if (_set is not null)
+        {
+            <div class="seg-buttons">
+                @foreach (var seg in Segments)
+                {
+                    <button class="@(seg == _seg ? "on" : "")" title="@seg.Name" @onclick="() => SelectSegment(seg)">@seg.Name</button>
+                }
+            </div>
+            @if (_tests.Count > 0)
+            {
+                <label class="test-select">
+                    테스트 입력
+                    <select @bind="_testChoice" @bind:after="OnTestChanged">
+                        <option value="">구간 입력 시퀀스</option>
+                        @foreach (var t in _tests.Where(t => t.Order == _seg?.Order))
+                        {
+                            <option value="@t.File">@t.File</option>
+                        }
+                    </select>
+                </label>
+            }
+            <span class="input-name">입력: @_inputLabel</span>
+            <span class="spacer"></span>
+            <a class="diag-link" href="check">데이터 검증: 오류 @Count(Severity.Error) · 경고 @Count(Severity.Warning)</a>
+            @if (_canPickFolder)
+            {
+                <button title="PC의 Data 폴더를 한 번 고르면, 데이터를 고친 뒤 '다시 불러오기'만 눌러도 바로 반영 (읽기 전용)" @onclick="PickFolder">Data 폴더 열기</button>
+            }
+            <span class="data-source @(_folderError is null ? "" : "warn")">데이터: @(_folderError ?? (_folderName is null ? "빌드 사본" : $"폴더 {_folderName}"))</span>
+            <button @onclick="LoadAsync">다시 불러오기</button>
+            <button @onclick="() => _debugOpen = !_debugOpen">디버그 창 @(_debugOpen ? "닫기" : "열기")</button>
+        }
+    </header>
+
+    @if (_set is null)
+    {
+        <p class="loading">데이터를 읽는 중…</p>
+    }
+    else if (_result is null || _model is null)
+    {
+        <p class="loading">구간이 없습니다. Segments.xml을 확인해 주세요.</p>
+    }
+    else
+    {
+        var cur = _result.StateAt(_t);
+        <div class="upper">
+            <div class="left-col">
+                @* 영상: PC의 녹화 파일을 골라 브라우저 안에서만 재생 (업로드·레포 포함 없음). 타임라인과 같은 시각으로 맞춤 *@
+                <section class="stage @(HasVideo ? "has-video" : "")">
+                    <video @ref="_video" class="stage-video" muted playsinline preload="auto"></video>
+                    @if (!HasVideo)
+                    {
+                        <div class="stage-empty">
+                            <div class="stage-state">@(cur?.State ?? "-")</div>
+                            <div class="stage-note">녹화 영상 파일을 열면 이 자리에 같은 시각의 화면이 나옵니다</div>
+                        </div>
+                    }
+                    <div class="stage-overlay">
+                        <b>@(cur?.State ?? "-")</b>
+                        <span>구간 @_t ms</span>
+                        @if (_seg?.VideoStart is int vs)
+                        {
+                            <span>영상 @(vs + _t) ms · @((vs + _t) * 60 / 1000)프레임</span>
+                        }
+                    </div>
+                </section>
+                <div class="video-bar">
+                    <label class="file-btn">영상 파일 열기<input type="file" accept="video/*" @ref="_fileInput" hidden /></label>
+                    <span>@(_videoName ?? "영상 없음")</span>
+                    @if (HasVideo && _seg?.VideoStart is null)
+                    {
+                        <span class="warn">이 구간은 VideoStart가 없어 영상과 맞출 수 없음</span>
+                    }
+                </div>
+                <VarPanel Set="_set" Result="_result" Time="_t" />
+            </div>
+            <section class="side">
+                @{ var probe = _seg is null ? null : BranchProbe.Probe(_set, _seg, _result, _input, _t); }
+                <div class="side-tabs">
+                    <button class="@(_tab == 0 ? "on" : "")" @onclick="() => _tab = 0">스크립트</button>
+                    <button class="@(_tab == 1 ? "on" : "")" @onclick="() => _tab = 1">스테이트 브랜치</button>
+                    <button class="@(_tab == 2 ? "on" : "")" @onclick="() => _tab = 2">데이터 링크</button>
+                </div>
+                <div class="side-body">
+                    @if (_tab == 0)
+                    {
+                        <ScriptTab Source="_set.ActionScriptSource" Script="_set.ActionScript" Probe="probe" OnSeek="Seek" />
+                    }
+                    else if (_tab == 1)
+                    {
+                        <BranchTab Set="_set" Result="_result" Probe="probe" Time="_t" OnSeek="Seek" />
+                    }
+                    else
+                    {
+                        <DataLinkTab Set="_set" Seg="_seg" Result="_result" Probe="probe" Time="_t" />
+                    }
+                </div>
+            </section>
+        </div>
+
+        @* 재생 바 + 타임라인: 이 영역에 포커스가 있으면 키보드로 조작 (스페이스 재생/정지, ←→ 1프레임, Shift+←→ 1ms, Home/End) *@
+        <div class="play-area" tabindex="0" @onkeydown="OnKey" @onkeydown:preventDefault="true">
+            <div class="playbar">
+                <button class="play" @onclick="TogglePlay">@(Playing ? "⏸ 정지" : "▶ 재생")</button>
+                <button title="처음으로" @onclick="() => Seek(0)">⏮</button>
+                <button title="1프레임(17ms) 뒤로" @onclick="() => Step(-FrameMs)">−17</button>
+                <button title="1ms 뒤로" @onclick="() => Step(-1)">−1</button>
+                <button title="1ms 앞으로" @onclick="() => Step(1)">+1</button>
+                <button title="1프레임(17ms) 앞으로" @onclick="() => Step(FrameMs)">+17</button>
+                <span class="time"><b>@_t</b> / @_result.DurationMs ms</span>
+                <span class="group">
+                    속도
+                    @foreach (var s in Speeds)
+                    {
+                        <button class="@(s == _speed ? "on" : "")" @onclick="() => SetSpeed(s)">@(s)배</button>
+                    }
+                </span>
+                <span class="group">
+                    확대
+                    <button @onclick="() => SetZoom(_zoom / 2)">−</button>
+                    <span>×@_zoom</span>
+                    <button @onclick="() => SetZoom(_zoom * 2)">+</button>
+                    <button @onclick="() => SetZoom(1)">맞춤</button>
+                </span>
+                <label class="group" title="켜면 입력을 녹화의 키 표시 시각에 찍고, 런타임이 받은 시각까지 꼬리로 표시">
+                    <input type="checkbox" checked="@_showDelay" @onchange="ToggleDelay" /> 입력 지연 보기 (@_result.InputDelay ms)
+                </label>
+            </div>
+            @if (_selected is { } sel)
+            {
+                <div class="sel-bar">
+                    <span>선택한 액션 <b>@sel.Text</b> 시작 @sel.Start ms</span>
+                    <span>현재 @_t ms − 시작 = <b class="sel-diff">@(_t - sel.Start) ms</b></span>
+                    <span class="muted">시뮬레이션 길이 @(sel.End - sel.Start) ms</span>
+                    <button title="선택한 액션의 시작으로 이동" @onclick="() => Seek(sel.Start)">시작으로</button>
+                    <button title="선택 해제" @onclick="() => _selected = null">선택 해제</button>
+                </div>
+            }
+            <Timeline Model="_model" Time="_t" Zoom="_zoom" Follow="Playing" OnSeek="Seek"
+                      SelectedStart="_selected?.Start" OnStateClick="SelectState" />
+        </div>
+
+        @if (_debugOpen)
+        {
+            <DebugDrawer Result="_result" InputDiagnostics="_inputDiag" ShowDelay="_showDelay" OnSeek="Seek" />
+        }
+    }
+</div>
+
+@code {
+    private const int FrameMs = TimelineModel.FrameMs;
+    private const string TestInputDir = "TestInputs/";
+    private static readonly double[] Speeds = { 0.25, 0.5, 1 };
+
+    private DataSet? _set;
+    private SegmentDef? _seg;
+    private InputSequence? _input;
+    private string _inputLabel = "";
+    private DiagnosticBag _inputDiag = new();
+    private SegmentResult? _result;
+    private TimelineModel? _model;
+
+    /// <summary>확인용 테스트 입력 (Debug 빌드에서만 wwwroot/TestInputs/에 복사됨). 한 줄 = 구간 Order + 파일</summary>
+    private sealed record TestEntry(int Order, string File);
+    private List<TestEntry> _tests = new();
+    private string _testChoice = "";
+
+    private int _t;
+    private double _speed = 1;
+    private double _zoom = 1;
+    private bool _debugOpen = true;
+    private int _tab; // 오른쪽 탭: 0 스크립트, 1 스테이트 브랜치, 2 데이터 링크
+
+    /// <summary>타임라인에서 누른 액션 막대 — 현재 시각과 그 액션 시작의 차이(측정한 액션 길이)를 보여 줌</summary>
+    private TlItem? _selected;
+
+    private void SelectState(TlItem it) => _selected = _selected?.Start == it.Start ? null : it;
+
+    // 다시 계산한 뒤에도 같은 시작·같은 액션의 막대가 있으면 선택 유지 (다시 불러오기로 값을 고치며 볼 때)
+    private void KeepSelection() =>
+        _selected = _selected is { } s
+            ? _model?.Rows.SelectMany(r => r.Items).FirstOrDefault(i => TrackArea.IsState(i) && i.Start == s.Start && i.Text == s.Text)
+            : null;
+
+    /// <summary>입력 지연 보기: 끄면(기본) 입력을 런타임이 받은 시각에, 켜면 녹화 시각 + 지연 꼬리로 표시</summary>
+    private bool _showDelay;
+
+    private void ToggleDelay(ChangeEventArgs e)
+    {
+        _showDelay = e.Value is true;
+        if (_set is not null && _result is not null) _model = TimelineModel.Build(_set, _result, _input, _showDelay);
+        KeepSelection();
+    }
+
+    // 재생: 실제 경과 시간 × 속도. 이동·속도 변경 때 기준점을 다시 잡음
+    private CancellationTokenSource? _playCts;
+    private readonly Stopwatch _sw = new();
+    private int _playBase;
+    private bool Playing => _playCts is not null;
+
+    private List<SegmentDef> Segments =>
+        _set?.Segments?.Segments.OrderBy(s => s.Order ?? int.MaxValue).ToList() ?? new List<SegmentDef>();
+
+    private int Count(Severity sev) => _set?.Diagnostics.Items.Count(d => d.Severity == sev) ?? 0;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        StopPlay();
+        var prevName = _seg?.Name;
+        DataSet set;
+        try
+        {
+            IDataSource source = _folderName is not null && _js is not null ? new FolderDataSource(_js) : new HttpDataSource(Http);
+            set = await DataLoader.LoadAsync(source);
+        }
+        catch (JSException e)
+        {
+            // 폴더 권한이 사라지는 등 폴더를 읽지 못하면 빌드 사본으로 돌아감
+            _folderError = $"폴더를 읽지 못함 ({e.Message}) — 빌드 사본 사용 중, Data 폴더를 다시 열어 주세요";
+            _folderName = null;
+            set = await DataLoader.LoadAsync(new HttpDataSource(Http));
+        }
+        DataValidator.Validate(set);
+        _set = set;
+        _tests = await LoadTestListAsync();
+        var segs = Segments;
+        _seg = segs.FirstOrDefault(s => s.Name == prevName) ?? segs.FirstOrDefault();
+        if (!_tests.Any(t => t.Order == _seg?.Order && t.File == _testChoice)) _testChoice = "";
+        await RunAsync(keepTime: true);
+    }
+
+    private async Task SelectSegment(SegmentDef seg)
+    {
+        _seg = seg;
+        _testChoice = "";
+        await RunAsync(keepTime: false);
+    }
+
+    private Task OnTestChanged() => RunAsync(keepTime: false);
+
+    // 구간 하나를 끝까지 선계산하고 트랙을 만듦. 재생 바는 이 결과를 조회만 함
+    private async Task RunAsync(bool keepTime)
+    {
+        StopPlay();
+        _inputDiag = new DiagnosticBag();
+        if (_set is null || _seg is null) { _result = null; _model = null; return; }
+
+        if (_testChoice.Length > 0)
+        {
+            var text = await new HttpDataSource(Http, TestInputDir).ReadTextAsync(_testChoice);
+            _input = text is null ? null : InputSequenceLoader.Load(_testChoice, text, _inputDiag);
+            _inputLabel = text is null ? $"테스트 {_testChoice} (읽기 실패)" : $"테스트 {_testChoice}";
+        }
+        else
+        {
+            _input = _set.Inputs.GetValueOrDefault(_seg.Input);
+            _inputLabel = _input is null ? $"없음 ({_seg.Input} 미작성)" : _seg.Input;
+        }
+
+        _result = SegmentRunner.Run(_set, _seg, _input);
+        _model = TimelineModel.Build(_set, _result, _input, _showDelay);
+        _t = keepTime ? Math.Clamp(_t, 0, _result.DurationMs) : 0;
+        if (keepTime) KeepSelection(); else _selected = null;
+    }
+
+    // 배포물(Release)에는 테스트 목록이 없음. 없는 경로에 index.html이 돌아오는 서버도 있어 '<'로 시작하면 없는 것으로 봄
+    private async Task<List<TestEntry>> LoadTestListAsync()
+    {
+        string? text;
+        try { text = await new HttpDataSource(Http, TestInputDir).ReadTextAsync("tests.txt"); }
+        catch (HttpRequestException) { return new(); }
+        if (text is null || text.TrimStart().StartsWith('<')) return new();
+
+        var list = new List<TestEntry>();
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var parts = line.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length < 2 || !int.TryParse(parts[0], out var order)) continue;
+            // 파일 이름만 허용 (폴더·상위 경로 금지)
+            var file = parts[1];
+            if (file.Contains('/') || file.Contains('\\') || !DataLoader.IsSafeRelativePath(file)) continue;
+            list.Add(new TestEntry(order, file));
+        }
+        return list;
+    }
+
+    // ---------------- 데이터 폴더 ----------------
+
+    private bool _canPickFolder;
+    private string? _folderName;
+    private string? _folderError;
+
+    // 브라우저 폴더 열기로 Data 폴더를 고름. ActionScript.xml이 없으면 Data 폴더가 아닌 것으로 보고 빌드 사본 유지
+    private async Task PickFolder()
+    {
+        if (_js is null) return;
+        var name = await _js.InvokeAsync<string?>("pickDataFolder");
+        if (name is null) return; // 취소
+        if (await _js.InvokeAsync<string?>("readDataFile", DataLoader.ActionScriptFile) is null)
+        {
+            _folderError = $"'{name}' 폴더에 {DataLoader.ActionScriptFile}이 없음 — Data 폴더를 골라 주세요 (빌드 사본 사용 중)";
+            _folderName = null;
+            return;
+        }
+        _folderError = null;
+        _folderName = name;
+        await LoadAsync();
+    }
+
+    // ---------------- 영상 ----------------
+
+    private IJSObjectReference? _js;
+    private DotNetObjectReference<Viewer>? _self;
+    private ElementReference _video, _fileInput;
+    private bool _videoBound;
+    private string? _videoName;
+    private (string? Seg, int T)? _videoShown; // 정지 중 영상에 마지막으로 맞춘 구간·시각
+
+    private bool HasVideo => _videoName is not null;
+
+    /// <summary>영상과 맞출 수 있는 상태: 영상이 열려 있고 구간에 VideoStart가 있음</summary>
+    private bool VideoSynced => HasVideo && _js is not null && _seg?.VideoStart is not null;
+
+    private int VideoMs(int t) => (_seg?.VideoStart ?? 0) + t;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_js is null)
+        {
+            _js = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
+            _self = DotNetObjectReference.Create(this);
+            _canPickFolder = await _js.InvokeAsync<bool>("canPickFolder");
+            if (_canPickFolder) StateHasChanged();
+        }
+        if (!_videoBound && _result is not null && _fileInput.Id is not null)
+        {
+            _videoBound = true;
+            await _js.InvokeVoidAsync("bindVideoFile", _fileInput, _video, _self);
+        }
+        // 정지 중에는 재생 위치가 바뀔 때마다 영상을 그 프레임으로
+        if (VideoSynced && !Playing && _videoShown != (_seg!.Name, _t))
+        {
+            _videoShown = (_seg.Name, _t);
+            await _js.InvokeVoidAsync("videoSeek", _video, VideoMs(_t));
+        }
+    }
+
+    [JSInvokable]
+    public void OnVideoLoaded(string name, int durationMs)
+    {
+        _videoName = $"{name} ({durationMs / 1000.0:0.0}초)";
+        _videoShown = null;
+        StateHasChanged();
+    }
+
+    // ---------------- 재생 ----------------
+
+    private void Seek(int t)
+    {
+        if (_result is null) return;
+        _t = Math.Clamp(t, 0, _result.DurationMs);
+        if (!Playing) return;
+        if (VideoSynced) _ = _js!.InvokeVoidAsync("videoSeek", _video, VideoMs(_t)).AsTask();
+        else { _playBase = _t; _sw.Restart(); }
+    }
+
+    private void Step(int delta)
+    {
+        if (Playing) StopPlay();
+        Seek(_t + delta);
+    }
+
+    private void SetSpeed(double s)
+    {
+        _speed = s;
+        if (!Playing) return;
+        if (VideoSynced) _ = _js!.InvokeVoidAsync("videoPlay", _video, _speed).AsTask();
+        else { _playBase = _t; _sw.Restart(); }
+    }
+
+    private void SetZoom(double z) => _zoom = Math.Clamp(z, 1, 64);
+
+    // 영상이 있으면 영상이 시계(영상 시각 - VideoStart = 구간 시각), 없으면 실제 경과 시간 × 속도
+    private async Task TogglePlay()
+    {
+        if (Playing) { StopPlay(); return; }
+        if (_result is null) return;
+        if (_t >= _result.DurationMs) _t = 0;
+
+        var cts = new CancellationTokenSource();
+        _playCts = cts;
+        var withVideo = VideoSynced;
+        if (withVideo)
+        {
+            await _js!.InvokeVoidAsync("videoSeek", _video, VideoMs(_t));
+            await _js!.InvokeVoidAsync("videoPlay", _video, _speed);
+        }
+        else
+        {
+            _playBase = _t;
+            _sw.Restart();
+        }
+
+        while (!cts.IsCancellationRequested)
+        {
+            await Task.Delay(16);
+            if (cts.IsCancellationRequested || _result is null) break;
+            var t = withVideo
+                ? await _js!.InvokeAsync<int>("videoTimeMs", _video) - (_seg?.VideoStart ?? 0)
+                : _playBase + (int)(_sw.Elapsed.TotalMilliseconds * _speed);
+            if (cts.IsCancellationRequested) break;
+            if (t >= _result.DurationMs) { _t = _result.DurationMs; StopPlay(); }
+            else _t = Math.Max(0, t);
+            StateHasChanged();
+        }
+    }
+
+    private void StopPlay()
+    {
+        _playCts?.Cancel();
+        _playCts = null;
+        _sw.Stop();
+        _videoShown = null; // 멈춘 위치로 영상 프레임을 다시 맞춤
+        if (HasVideo && _js is not null) _ = _js.InvokeVoidAsync("videoPause", _video).AsTask();
+    }
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case " ": _ = TogglePlay(); break;
+            case "ArrowLeft": Step(e.ShiftKey ? -1 : -FrameMs); break;
+            case "ArrowRight": Step(e.ShiftKey ? 1 : FrameMs); break;
+            case "Home": Seek(0); break;
+            case "End": Seek(_result?.DurationMs ?? 0); break;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        StopPlay();
+        _self?.Dispose();
+        if (_js is not null)
+        {
+            try { await _js.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

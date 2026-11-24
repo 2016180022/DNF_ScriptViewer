@@ -64,7 +64,8 @@ public sealed class BuffInfoData
 
 // ===================== Segments =====================
 
-public sealed record VideoDef(string Id, string Source, SourceRef Src);
+/// <summary>녹화 영상. InputDelay: 녹화의 키 입력 표시보다 게임이 늦게 반응하는 시간(ms) — 런타임은 입력을 이만큼 늦게 등록 (없으면 0)</summary>
+public sealed record VideoDef(string Id, string Source, int? InputDelay, SourceRef Src);
 
 /// <summary>스킬별 세팅. DefaultSetting(공통)과 구간 Setting(우선)이 같은 형식</summary>
 public sealed record SkillSetting(int? Skill, int? Level, int? VP, SourceRef Src);

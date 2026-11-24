@@ -7,6 +7,8 @@ namespace DNF_ScriptViewer.Core.Loading;
 public sealed class DataSet
 {
     public ActionScriptData? ActionScript { get; init; }
+    /// <summary>ActionScript.xml 원문 줄 (뷰어 스크립트 탭 표시용)</summary>
+    public ScriptSource? ActionScriptSource { get; init; }
     public SkillInfoData? SkillInfo { get; init; }
     public BuffInfoData? BuffInfo { get; init; }
     public SegmentsData? Segments { get; init; }
@@ -28,6 +30,7 @@ public static class DataLoader
     {
         var diag = new DiagnosticBag();
 
+        string? actionText = null;
         async Task<T?> Read<T>(string file, Func<string, string, DiagnosticBag, T?> load) where T : class
         {
             var text = await source.ReadTextAsync(file);
@@ -36,12 +39,15 @@ public static class DataLoader
                 diag.Error("FILE001", new SourceRef(file, 0), "파일이 없음");
                 return null;
             }
+            if (file == ActionScriptFile) actionText = text;
             return load(file, text, diag);
         }
 
+        var actionScript = await Read(ActionScriptFile, ActionScriptLoader.Load);
         var set = new DataSet
         {
-            ActionScript = await Read(ActionScriptFile, ActionScriptLoader.Load),
+            ActionScript = actionScript,
+            ActionScriptSource = actionText is null ? null : new ScriptSource(actionText),
             SkillInfo = await Read(SkillInfoFile, SkillInfoLoader.Load),
             BuffInfo = await Read(BuffInfoFile, BuffInfoLoader.Load),
             Segments = await Read(SegmentsFile, SegmentsLoader.Load),

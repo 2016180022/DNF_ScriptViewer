@@ -1,0 +1,186 @@
+@using DNF_ScriptViewer.Core.Loading
+@using DNF_ScriptViewer.Core.Runtime
+
+@* 스테이트 브랜치 탭 (하향식):
+   ① 이 연계의 액션 흐름 (블록) — 같은 액션 연속(Loop)은 하나로 묶고 ×횟수, 단 Loop를 빠져나간 마지막 회차는 따로 (GroundAttack ×4 → GroundAttack → Idle).
+      누르면 그 블록의 시작으로
+   ② 액션 세부 사항: 현재 블록의 액션들이 발동시킨 타격·획득한 버프·적용한 상태 이상 (시각이 아니라 발동시킨 액션 기준 — 지연 타격 포함)
+   ③ 브랜치 보기 (평가 순서, Func 펼침, 조건 조각별 만족·불만족) *@
+@if (Result is null)
+{
+    <div class="side-body placeholder">결과가 없음</div>
+}
+else
+{
+    var flow = Flow();
+    var cur = Probe is null ? null : flow.FirstOrDefault(f => f.Spans.Contains(Probe.Span));
+    <div class="branch-tab">
+        <div class="flow">
+            @for (var i = 0; i < flow.Count; i++)
+            {
+                var f = flow[i];
+                if (i > 0) { <span class="flow-arrow">→</span> }
+                <button class="flow-block @(f == cur ? "now" : Time >= f.End ? "past" : "")"
+                        title="@f.Start ~ @f.End ms" @onclick="() => OnSeek.InvokeAsync(f.Start)">
+                    @f.Name@(f.LoopPart ? $" ×{f.Rounds}" : "")
+                </button>
+            }
+        </div>
+
+        @if (Probe is { } p && cur is not null)
+        {
+            var sp = p.Span;
+            var loop = cur.LoopPart;
+            var hits = Owned(cur, Result.Hits, h => h.Time, h => h.Src);
+            var gained = Owned(cur, Result.Buffs.Where(b => b.Target == BuffTarget.Player), b => b.Start, b => b.Src);
+            var applied = Owned(cur, Result.Buffs.Where(b => b.Target == BuffTarget.Enemy), b => b.Start, b => b.Src);
+            <div class="bt-section">
+                <div class="bt-title">
+                    액션 세부 사항 <b>@cur.Name@(loop ? $" ×{cur.Rounds}" : "")</b>
+                    <small>@cur.Start ~ @cur.End ms · 지금 @p.Action.Name 경과 @p.LocalMs / EndTime @p.EndMs ms · LoopCount @sp.LoopCount</small>
+                </div>
+                <div class="detail">
+                    <div class="d-head">타격 @(hits.Count)회 @(hits.Count > 0 ? $"· 합계 {hits.Sum(h => h.Item.DamagePercent):0.#}%" : "")</div>
+                    @for (var i = 0; i < hits.Count; i++)
+                    {
+                        var (h, owner) = hits[i];
+                        <div class="d-row @(h.Time > Time ? "future" : "")">
+                            <span class="d-n">#@(i + 1)@(loop ? $" ({owner.LoopCount})" : "")</span>
+                            <span class="d-t">+@(h.Time - owner.Start)ms</span>
+                            <span>@SkillName(h.SkillKey) · @h.BuffName</span>
+                            <span class="d-v">@h.DamagePercent.ToString("0.#")%@(h.Multiplier != 1 ? $" (×{h.Multiplier:0.###})" : "")</span>
+                        </div>
+                    }
+                    <div class="d-head">획득한 버프 @gained.Count</div>
+                    @foreach (var (b, owner) in gained)
+                    {
+                        <div class="d-row @(b.Start > Time ? "future" : "")">
+                            <span class="d-n">@(loop ? $"({owner.LoopCount})" : "")</span>
+                            <span class="d-t">+@(b.Start - owner.Start)ms</span>
+                            <span>@b.Name (@b.BuffKey)</span>
+                            <span class="d-v">@(b.End is int e ? $"~{e} ms" : "구간 끝까지")</span>
+                        </div>
+                    }
+                    <div class="d-head">적용한 상태 이상 @applied.Count</div>
+                    @foreach (var (b, owner) in applied)
+                    {
+                        <div class="d-row @(b.Start > Time ? "future" : "")">
+                            <span class="d-n">@(loop ? $"({owner.LoopCount})" : "")</span>
+                            <span class="d-t">+@(b.Start - owner.Start)ms</span>
+                            <span>@b.Name (@b.BuffKey)</span>
+                            <span class="d-v">@(b.End is int e ? $"~{e} ms" : "구간 끝까지")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="bt-section">
+                <div class="bt-title">
+                    브랜치 보기
+                    @if (p.Exit is { } x)
+                    {
+                        <small class="exit">브랜치 예정 → <b>@x.To</b> (@x.Time ms)</small>
+                    }
+                    @if (p.NextInputs.Count > 0)
+                    {
+                        <small>다음 입력 @string.Join(", ", p.NextInputs) (@p.NextInputTime ms) 포함해 판정</small>
+                    }
+                </div>
+                <table class="branch-list">
+                    <thead>
+                        <tr><th>#</th><th>블록</th><th>대상 액션</th><th>조건</th><th>판정</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in p.Rows)
+                        {
+                            <tr class="@ProbeView.Css(row)" title="@ProbeView.Tip(row) (줄 @row.Branch.Src.Line)">
+                                <td class="idx">@row.Index</td>
+                                <td class="blk">
+                                    @ProbeView.Block(row.Block)
+                                    @if (row.Via.Count > 0)
+                                    {
+                                        <div class="via">↳ @string.Join(" ↳ ", row.Via)</div>
+                                    }
+                                </td>
+                                <td class="tgt">@row.Branch.ActionName@(row.Ignored ? " (미구현)" : "")</td>
+                                <td class="cond">@foreach (var part in row.Parts){<span class="@ProbeView.PartCss(part)">@part.Text</span>}</td>
+                                <td class="st">
+                                    @ProbeView.Badge(row)
+                                    @if (row.CoolRemainMs is int c && row.Status != ProbeStatus.CoolTime)
+                                    {
+                                        <span class="cool">쿨 @(c)ms</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <div class="side-body placeholder">현재 시각의 액션을 스크립트에서 찾지 못함</div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public DataSet? Set { get; set; }
+    [Parameter] public SegmentResult? Result { get; set; }
+    [Parameter] public ProbeResult? Probe { get; set; }
+    [Parameter] public int Time { get; set; }
+    [Parameter] public EventCallback<int> OnSeek { get; set; }
+
+    /// <summary>흐름 블록 하나 = 같은 액션이 이어진 구간들. Rounds > 0이면 의도한 루프의 앞 회차들(×Rounds)</summary>
+    private sealed record FlowItem(string Name, List<StateSpan> Spans, int Rounds = 0)
+    {
+        public bool LoopPart => Rounds > 0;
+        public int Start => Spans[0].Start;
+        public int End => Spans[^1].End;
+    }
+
+    private SegmentResult? _flowOf;
+    private List<FlowItem> _flow = new();
+
+    // 회차(애니 반복 재진입 — ActionEnd()만으로 자기 자신 — 은 한 회차로 합침)를 단위로, 같은 액션의 회차가 의도한 루프로 이어지면 묶되
+    // 2회차 이상이면 마지막 회차(Loop를 빠져나간 것)는 따로 떼어 냄. ×N = 회차 수
+    private List<FlowItem> Flow()
+    {
+        if (ReferenceEquals(_flowOf, Result)) return _flow;
+        _flowOf = Result;
+        var runs = new List<List<IReadOnlyList<StateSpan>>>();
+        foreach (var round in BranchProbe.Rounds(Result!))
+        {
+            if (runs.Count > 0 && runs[^1][0][0].State == round[0].State) runs[^1].Add(round);
+            else runs.Add(new List<IReadOnlyList<StateSpan>> { round });
+        }
+        _flow = new List<FlowItem>();
+        foreach (var run in runs)
+        {
+            var name = run[0][0].State;
+            if (run.Count >= 2)
+            {
+                _flow.Add(new FlowItem(name, run.Take(run.Count - 1).SelectMany(x => x).ToList(), run.Count - 1));
+                _flow.Add(new FlowItem(name, run[^1].ToList()));
+            }
+            else _flow.Add(new FlowItem(name, run[0].ToList()));
+        }
+        return _flow;
+    }
+
+    /// <summary>기록 중 이 블록의 액션 구간이 발동시킨 것 (발동시킨 구간과 함께), 시각 순</summary>
+    private List<(T Item, StateSpan Owner)> Owned<T>(FlowItem f, IEnumerable<T> items, Func<T, int> time, Func<T, DNF_ScriptViewer.Core.Diagnostics.SourceRef> src)
+    {
+        var list = new List<(T Item, StateSpan Owner)>();
+        if (Set?.ActionScript is not { } a) return list;
+        var owners = BranchProbe.Owners(a);
+        foreach (var it in items)
+        {
+            var o = BranchProbe.OwnerSpan(Result!, owners, src(it), time(it));
+            if (o is not null && f.Spans.Contains(o)) list.Add((it, o));
+        }
+        return list.OrderBy(x => time(x.Item)).ToList();
+    }
+
+    private string SkillName(int key) => Set?.SkillInfo?.Skills.GetValueOrDefault(key)?.Name ?? key.ToString();
+}

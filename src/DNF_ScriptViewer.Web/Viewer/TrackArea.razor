@@ -1,0 +1,64 @@
+@* 타임라인의 눈금과 트랙 그림. 결과·눈금 간격이 바뀔 때만 다시 그림 (재생 중 매 프레임 다시 그리지 않게) *@
+
+<div class="tl-ruler" style="height:@(TimelineModel.RulerHeight)px">
+    @for (var t = 0; t <= Model.Duration; t += Step)
+    {
+        <div class="tick" style="left:@P(t)">@t</div>
+    }
+</div>
+@foreach (var row in Model.Rows)
+{
+    <div class="tl-row" style="height:@(row.Height)px">
+        @foreach (var it in row.Items)
+        {
+            var top = it.Lane * TimelineModel.LaneHeight + 3;
+            switch (it.Kind)
+            {
+                case ItemKind.Bar when IsState(it):
+                    <div class="it bar @it.Css @(it.Start == SelectedStart ? "selected" : "")" style="left:@P(it.Start);width:@P(it.End - it.Start);top:@(top)px"
+                         title="@it.Tip (누르면 선택)" @onclick="() => OnStateClick.InvokeAsync(it)">@it.Text</div>
+                    break;
+                case ItemKind.Bar:
+                    <div class="it bar @it.Css" style="left:@P(it.Start);width:@P(it.End - it.Start);top:@(top)px" title="@it.Tip">@it.Text</div>
+                    break;
+                case ItemKind.Line:
+                    <div class="it line @it.Css" style="left:@P(it.Start);top:@(top)px" title="@it.Tip"></div>
+                    @if (it.Text.Length > 0)
+                    {
+                        <span class="it-label @it.Css" style="left:@P(it.Start);top:@(top)px" title="@it.Tip">@it.Text</span>
+                    }
+                    break;
+                case ItemKind.Dot:
+                    <div class="it dot @it.Css" style="left:@P(it.Start);top:@(top + 4)px" title="@it.Tip"></div>
+                    break;
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public TimelineModel Model { get; set; } = default!;
+    [Parameter] public int Step { get; set; } = 1000;
+    /// <summary>선택한 액션 막대의 시작 시각 (강조)</summary>
+    [Parameter] public int? SelectedStart { get; set; }
+    [Parameter] public EventCallback<TlItem> OnStateClick { get; set; }
+
+    private TimelineModel? _drawnModel;
+    private int _drawnStep;
+    private int? _drawnSelected;
+
+    private string P(double t) => TimelineModel.Pct(t, Model.Duration);
+
+    /// <summary>상태 트랙의 액션 막대 (선택 가능)</summary>
+    public static bool IsState(TlItem it) => it.Kind == ItemKind.Bar && it.Css.StartsWith("state");
+
+    protected override bool ShouldRender() =>
+        !ReferenceEquals(_drawnModel, Model) || _drawnStep != Step || _drawnSelected != SelectedStart;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        _drawnModel = Model;
+        _drawnStep = Step;
+        _drawnSelected = SelectedStart;
+    }
+}

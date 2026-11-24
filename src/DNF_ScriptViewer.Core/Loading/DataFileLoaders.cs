@@ -96,7 +96,7 @@ public static class SegmentsLoader
             switch (e.Name.LocalName)
             {
                 case "Video":
-                    data.Videos.Add(new VideoDef(e.Str("Id"), e.Str("Source"), e.Src(file)));
+                    data.Videos.Add(new VideoDef(e.Str("Id"), e.Str("Source"), e.Int("InputDelay", file, diag, "SEG010"), e.Src(file)));
                     break;
                 case "DefaultSetting":
                     data.DefaultSettings.Add(Setting(e, file, diag));

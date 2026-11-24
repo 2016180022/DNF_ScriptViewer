@@ -1,0 +1,175 @@
+@using DNF_ScriptViewer.Core.Loading
+@using DNF_ScriptViewer.Core.Model
+@using DNF_ScriptViewer.Core.Runtime
+
+@* 스크립트 탭: 현재 액션의 XML 원문 + 줄 번호. 실행 기록이 남은 줄 · 창이 열린 블록 · 브랜치 예정(이 액션을 나갈 브랜치)을 강조.
+   브랜치 줄의 Condition은 조건 하나하나를 만족(초록)·불만족(빨강)으로 색칠. <이름_Func /> 줄을 누르면 Func 정의를 그 자리에 펼침 *@
+@if (Probe is null || Source is null)
+{
+    <div class="side-body placeholder">현재 시각의 액션을 스크립트에서 찾지 못함</div>
+}
+else
+{
+    var p = Probe;
+    <div class="probe-head">
+        <b>@p.Action.Name</b>
+        <span>들어온 시각 @p.Span.Start ms</span>
+        <span>경과 <b>@p.LocalMs</b> / EndTime @p.EndMs ms</span>
+        <span>LoopCount @p.Span.LoopCount</span>
+        @if (p.Exit is { } x)
+        {
+            <span class="exit">브랜치 예정 → <b>@x.To</b> (@x.Time ms)</span>
+        }
+        else
+        {
+            <span class="muted">구간 끝까지 머묾</span>
+        }
+        <button title="이 액션으로 브랜치하기 전 액션의 마지막 순간(들어온 시각 1ms 전)으로 이동"
+                disabled="@(p.Span.Start <= 0)" @onclick="() => OnSeek.InvokeAsync(p.Span.Start - 1)">직전 액션으로</button>
+        <button title="다음 액션의 0ms(이 액션을 나간 시각)로 이동"
+                disabled="@(p.Exit is null)" @onclick="() => OnSeek.InvokeAsync(p.Span.End)">다음 액션으로</button>
+        @if (p.NextInputs.Count > 0)
+        {
+            <span class="muted" title="판정할 때 다음에 들어올 입력도 눌린 것으로 봄">다음 입력 @string.Join(", ", p.NextInputs) (@p.NextInputTime ms) 포함</span>
+        }
+    </div>
+    <div class="script-legend">
+        <span class="lg exec">실행 기록</span><span class="lg open">열린 블록</span><span class="lg taken">브랜치 예정</span>
+        <span class="cp-ok">만족 조건</span><span class="cp-ng">불만족 조건</span>
+    </div>
+    <div class="script">
+        @foreach (var l in BuildLines(p))
+        {
+            <div class="sl @l.Css" style="--depth:@l.Depth" title="@(l.Row is { } rr ? ProbeView.Tip(rr) : null)">
+                <span class="ln">@l.No</span>
+                @if (l.Ref is not null && l.Depth == 0)
+                {
+                    <span class="code func-ref" @onclick="() => Toggle(l.No)">@(_expanded.Contains(l.No) ? "▾" : "▸") @l.Text</span>
+                }
+                else
+                {
+                    <span class="code">@foreach (var seg in Segments(l.Text, l.Row)){<span class="@seg.Css">@seg.Text</span>}</span>
+                }
+                @if (l.Row is { } row)
+                {
+                    <span class="badge @ProbeView.Css(row)">@ProbeView.Badge(row)</span>
+                }
+                else if (l.Summary is { } s)
+                {
+                    <span class="badge sum">@s</span>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public ScriptSource? Source { get; set; }
+    [Parameter] public ActionScriptData? Script { get; set; }
+    [Parameter] public ProbeResult? Probe { get; set; }
+    [Parameter] public EventCallback<int> OnSeek { get; set; }
+
+    private readonly HashSet<int> _expanded = new();
+    private string? _lastAction;
+
+    private sealed record Line(int No, string Text, string Css, int Depth, ProbeRow? Row, FuncRefNode? Ref, string? Summary);
+
+    protected override void OnParametersSet()
+    {
+        // 액션이 바뀌면 펼친 Func를 접음
+        if (Probe?.Action.Name != _lastAction) { _expanded.Clear(); _lastAction = Probe?.Action.Name; }
+    }
+
+    private void Toggle(int line)
+    {
+        if (!_expanded.Remove(line)) _expanded.Add(line);
+    }
+
+    /// <summary>
+    /// 줄 글자를 색칠 조각으로: 브랜치 줄이면 Condition="..." 안을 조건 조각별 색으로.
+    /// 원문 속성값과 조각을 이스케이프해 이은 글자가 다르면(다른 작성 방식) 색칠 없이 그대로
+    /// </summary>
+    private static IEnumerable<(string Text, string Css)> Segments(string text, ProbeRow? row)
+    {
+        if (row is null || row.Parts.Count == 0 || row.Parts.All(x => x.Value is null)) { yield return (text, ""); yield break; }
+        const string key = "Condition=\"";
+        var s = text.IndexOf(key, StringComparison.Ordinal);
+        var e = s < 0 ? -1 : text.IndexOf('"', s + key.Length);
+        if (s < 0 || e < 0) { yield return (text, ""); yield break; }
+        var vs = s + key.Length;
+        var escaped = row.Parts.Select(x => ProbeView.EscapeAttr(x.Text)).ToList();
+        if (string.Concat(escaped) != text[vs..e]) { yield return (text, ""); yield break; }
+
+        yield return (text[..vs], "");
+        for (var i = 0; i < escaped.Count; i++) yield return (escaped[i], ProbeView.PartCss(row.Parts[i]));
+        yield return (text[e..], "");
+    }
+
+    private List<Line> BuildLines(ProbeResult p)
+    {
+        var src = Source!;
+        var a = p.Action;
+        var start = a.Src.Line;
+        var end = src.EndLine(start, a.Name);
+
+        // 창이 열린 범위: 열린 블록 + 액션 맨 위의 브랜치·Func 참조(항상 열림)
+        var open = new List<(int S, int E)>();
+        foreach (var bb in p.OpenBlocks) open.Add((bb.Src.Line, src.EndLine(bb.Src.Line, bb.Element)));
+        foreach (var n in a.Nodes)
+            if (n is BranchNode or FuncRefNode) open.Add((n.Src.Line, n.Src.Line));
+        bool IsOpen(int no) => open.Any(r => r.S <= no && no <= r.E);
+
+        var direct = p.Rows.Where(r => r.ViaRef is null).GroupBy(r => r.Branch.Src.Line).ToDictionary(g => g.Key, g => g.First());
+        var refs = new Dictionary<int, FuncRefNode>();
+        foreach (var n in a.Nodes)
+        {
+            if (n is FuncRefNode fr) refs[fr.Src.Line] = fr;
+            else if (n is BranchBlockNode bb)
+                foreach (var f in bb.Items.OfType<FuncRefNode>()) refs[f.Src.Line] = f;
+        }
+
+        string Css(int no, bool open, bool taken) =>
+            (p.ExecutedLines.Contains(no) ? "exec " : "") + (open ? "open " : "") + (taken ? "taken" : "");
+
+        var lines = new List<Line>();
+        for (var no = start; no <= end; no++)
+        {
+            var text = src.Line(no);
+            var isOpen = IsOpen(no);
+            if (refs.TryGetValue(no, out var fr))
+            {
+                var sub = p.Rows.Where(r => r.ViaRef?.Src == fr.Src).ToList();
+                lines.Add(new Line(no, text, Css(no, isOpen, sub.Any(r => r.Taken)), 0, null, fr, Summarize(sub)));
+                if (_expanded.Contains(no) && Script?.Funcs.TryGetValue(fr.FuncName, out var def) == true)
+                {
+                    var fs = def.Src.Line;
+                    var fe = src.EndLine(fs, def.Name);
+                    for (var fl = fs; fl <= fe; fl++)
+                    {
+                        var row = sub.FirstOrDefault(r => r.Branch.Src.Line == fl);
+                        lines.Add(new Line(fl, src.Line(fl), "func-line " + (isOpen ? "open " : "") + (row?.Taken == true ? "taken" : ""), 1, row, null, null));
+                    }
+                }
+                continue;
+            }
+            var dr = direct.GetValueOrDefault(no);
+            lines.Add(new Line(no, text, Css(no, isOpen, dr?.Taken == true), 0, dr, null, null));
+        }
+        return lines;
+    }
+
+    /// <summary>접힌 Func 줄의 요약: 줄 수·만족(O)·쿨타임·미구현 개수, 브랜치 예정</summary>
+    private static string? Summarize(List<ProbeRow> rows)
+    {
+        if (rows.Count == 0) return null;
+        var parts = new List<string> { $"{rows.Count}줄" };
+        var t = rows.Count(r => r.Status == ProbeStatus.True);
+        var c = rows.Count(r => r.Status == ProbeStatus.CoolTime);
+        var ni = rows.Count(r => r.Status == ProbeStatus.NotImplemented);
+        if (t > 0) parts.Add($"O {t}");
+        if (c > 0) parts.Add($"쿨 {c}");
+        if (ni > 0) parts.Add($"미구현 {ni}");
+        if (rows.Any(r => r.Taken)) parts.Add("브랜치 예정");
+        return string.Join(" · ", parts);
+    }
+}

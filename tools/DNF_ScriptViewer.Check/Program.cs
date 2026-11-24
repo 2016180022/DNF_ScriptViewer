@@ -120,7 +120,7 @@ static async Task RunSegments(DataSet set, string target, string? inputOverride,
 static void PrintRun(SegmentDef seg, SegmentResult r, InputSequence? input, bool showAllVars)
 {
     Console.WriteLine();
-    Console.WriteLine($"######## 실행: 구간 '{seg.Name}' — 길이 {r.DurationMs}ms, 입력 {(input is null ? "없음" : $"{input.File} {input.Inputs.Count}개")} ########");
+    Console.WriteLine($"######## 실행: 구간 '{seg.Name}' — 길이 {r.DurationMs}ms, 입력 {(input is null ? "없음" : $"{input.File} {input.Inputs.Count}개")}, 입력 지연 {r.InputDelay}ms ########");
 
     Console.WriteLine($"\n== 상태 {r.States.Count}개 ==");
     foreach (var s in r.States)
@@ -164,7 +164,7 @@ static void PrintRun(SegmentDef seg, SegmentResult r, InputSequence? input, bool
     foreach (var i in r.Inputs)
     {
         var res = i.Result switch { InputResult.Used => $"사용 {i.ResultTime}ms ({i.UsedBy})", InputResult.Discarded => $"버림 {i.ResultTime}ms (상태 변경)", _ => "안 씀" };
-        Console.WriteLine($"  {i.PressTime,6}ms  {i.Command}: {res}");
+        Console.WriteLine($"  {i.PressTime,6}ms  {i.Command}: {res}{(r.InputDelay > 0 ? $"  (녹화 {i.PressTime - r.InputDelay}ms)" : "")}");
     }
 
     if (r.Marks.Count > 0)

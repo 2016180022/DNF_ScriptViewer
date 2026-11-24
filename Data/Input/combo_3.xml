@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  연계 3 강화 류탄·니트로 착지 — 최종본 녹화의 입력 표시를 프레임 단위(60fps, 약 17ms)로 읽은 입력 시퀀스
+  Time: 구간 시작(Segments.xml VideoStart) 기준 ms. Hold: 200ms 이상 누르고 있던 입력만 (짧게 누른 입력은 생략)
+  입력 표시에 방향키가 없어 Move·Dash 입력은 없음
+-->
+<InputSequence Name="combo_3">
+  <Input Time="500" Command="Skill_801" />
+  <Input Time="4634" Command="Skill_802" />
+  <Input Time="8584" Command="Jump" />
+  <Input Time="9200" Command="Skill_801" />
+  <Input Time="9467" Command="Skill_802" />
+  <Input Time="10150" Command="Skill_801" />
+  <Input Time="10500" Command="Skill_802" />
+  <Input Time="10984" Command="NitroDown" />
+  <Input Time="14050" Command="Jump" />
+  <Input Time="14667" Command="Skill_801" />
+  <Input Time="15084" Command="NitroDown" />
+  <Input Time="17934" Command="Jump" />
+  <Input Time="18567" Command="Skill_802" />
+  <Input Time="19067" Command="NitroDown" />
+</InputSequence>

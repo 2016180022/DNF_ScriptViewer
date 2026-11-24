@@ -19,3 +19,5 @@ obj/
 
 # 빌드 때 Data/에서 복사되는 툴 데이터 (원본은 Data/)
 /src/DNF_ScriptViewer.Web/wwwroot/Data/
+# Debug 빌드 때 복사되는 확인용 테스트 입력 (원본은 tools/DNF_ScriptViewer.Check/TestInputs/)
+/src/DNF_ScriptViewer.Web/wwwroot/TestInputs/

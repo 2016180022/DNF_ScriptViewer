@@ -1,0 +1,132 @@
+@* 디버그 창: 전이·변수 변화·입력 사용/버림·건너뛴 브랜치·Mark 대조·실행 경고. 줄을 누르면 그 시각으로 이동
+   재생 중 매 프레임 다시 그리지 않음 (결과·탭·필터가 바뀔 때만) *@
+@using DNF_ScriptViewer.Core.Diagnostics
+@using DNF_ScriptViewer.Core.Runtime
+@using DNF_ScriptViewer.Core.Validation
+
+<section class="debug">
+    <div class="debug-tabs">
+        @foreach (var (key, title) in Tabs)
+        {
+            <button class="@(key == _tab ? "on" : "")" @onclick="() => SetTab(key)">@title @Count(key)</button>
+        }
+        @if (_tab == "vars")
+        {
+            <label class="opt"><input type="checkbox" checked="@_showHeight" @onchange="ToggleHeight" /> Height 포함</label>
+        }
+    </div>
+    <div class="debug-body">
+        @switch (_tab)
+        {
+            case "trans":
+                @foreach (var t in Result.Transitions)
+                {
+                    <div class="drow" @onclick="() => Seek(t.Time)"><span class="t">@t.Time</span><span>@t.From → @t.To</span><span class="cond">[@t.Condition]</span><span class="src">@t.Src</span></div>
+                }
+                break;
+            case "vars":
+                <Virtualize Items="VarRows" ItemSize="22" Context="v">
+                    <div class="drow" @onclick="() => Seek(v.Time)"><span class="t">@v.Time</span><span>@v.Name: @v.Old → @v.New</span><span class="src">@v.Src</span></div>
+                </Virtualize>
+                break;
+            case "inputs":
+                @foreach (var i in Result.Inputs)
+                {
+                    var shown = ShowDelay ? i.PressTime - Result.InputDelay : i.PressTime;
+                    <div class="drow" @onclick="() => Seek(shown)"><span class="t">@shown</span><span>@i.Command</span>@if (ShowDelay && Result.InputDelay > 0) {<span class="src">녹화 → 적용 @i.PressTime</span>}<span class="@InputCss(i)">@InputText(i)</span><span class="src">@i.Src</span></div>
+                }
+                break;
+            case "skips":
+                @foreach (var s in Result.Skips)
+                {
+                    <div class="drow" @onclick="() => Seek(s.Time)"><span class="t">@s.Time</span><span>@s.State → @s.Target</span><span class="warn">@s.Reason</span><span class="src">@s.Src</span></div>
+                }
+                break;
+            case "marks":
+                @foreach (var m in Result.Marks)
+                {
+                    <div class="drow" @onclick="() => Seek(m.Mark.Time ?? 0)"><span class="t">@(m.Mark.Time?.ToString() ?? "-")</span><span>@m.Mark.State</span><span>시뮬레이션 @(m.SimTime?.ToString() ?? "없음")</span><span class="@(m.DiffMs is int d && Math.Abs(d) <= TimelineModel.FrameMs ? "" : "warn")">차이 @(m.DiffMs is int dd ? $"{dd:+0;-0;0}ms" : "-")</span><span class="src">@m.Mark.Src</span></div>
+                }
+                break;
+            case "warns":
+                @foreach (var w in Warnings())
+                {
+                    <div class="drow nolink"><span class="code">@w.Code</span><span>@DiagnosticCodes.Describe(w.Code)</span><span class="src">@w.Src</span><span>@w.Message</span></div>
+                }
+                break;
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SegmentResult Result { get; set; } = default!;
+    /// <summary>테스트 입력 파일을 읽을 때 나온 진단 (실행 경고 탭에 함께 표시)</summary>
+    [Parameter] public DiagnosticBag? InputDiagnostics { get; set; }
+    [Parameter] public EventCallback<int> OnSeek { get; set; }
+    /// <summary>입력 지연 보기: 켜면 입력 탭의 시각을 녹화 시각으로 쓰고 적용 시각을 함께 표시</summary>
+    [Parameter] public bool ShowDelay { get; set; }
+
+    private static readonly (string Key, string Title)[] Tabs =
+    {
+        ("trans", "전이"), ("vars", "변수 변화"), ("inputs", "입력"), ("skips", "건너뛴 브랜치"), ("marks", "Mark 대조"), ("warns", "실행 경고"),
+    };
+
+    private string _tab = "trans";
+    private bool _showHeight;
+    private bool _dirty = true;
+    private SegmentResult? _drawn;
+    private bool _drawnDelay;
+    private List<VarChange> _varRows = new();
+
+    private List<VarChange> VarRows => _varRows;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_drawn, Result)) { RebuildVarRows(); _dirty = true; }
+        if (_drawnDelay != ShowDelay) { _drawnDelay = ShowDelay; _dirty = true; }
+    }
+
+    protected override bool ShouldRender() => _dirty;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        _drawn = Result;
+        _dirty = false;
+    }
+
+    private void SetTab(string key) { _tab = key; _dirty = true; }
+
+    private void ToggleHeight(ChangeEventArgs e)
+    {
+        _showHeight = e.Value is true;
+        RebuildVarRows();
+        _dirty = true;
+    }
+
+    // Height는 매 틱 바뀌어 목록을 덮으므로 기본은 제외 (검사 도구 --vars와 같은 기준)
+    private void RebuildVarRows() => _varRows = Result.Vars.Where(v => _showHeight || v.Name != "Height").ToList();
+
+    private IEnumerable<Diagnostic> Warnings() =>
+        (InputDiagnostics?.Items ?? Enumerable.Empty<Diagnostic>()).Concat(Result.Warnings.Items);
+
+    private int Count(string key) => key switch
+    {
+        "trans" => Result.Transitions.Count,
+        "vars" => _varRows.Count,
+        "inputs" => Result.Inputs.Count,
+        "skips" => Result.Skips.Count,
+        "marks" => Result.Marks.Count,
+        _ => Warnings().Count(),
+    };
+
+    private static string InputText(InputUse i) => i.Result switch
+    {
+        InputResult.Used => $"사용 {i.ResultTime}ms ({i.UsedBy})",
+        InputResult.Discarded => $"버림 {i.ResultTime}ms (상태 변경)",
+        _ => "안 씀",
+    };
+
+    private static string InputCss(InputUse i) => i.Result == InputResult.Used ? "" : "warn";
+
+    private Task Seek(int t) => OnSeek.InvokeAsync(t);
+}

@@ -1,13 +1,14 @@
-@page "/"
+@page "/check"
 @using DNF_ScriptViewer.Core.Diagnostics
 @using DNF_ScriptViewer.Core.Loading
 @using DNF_ScriptViewer.Core.Validation
 @inject HttpClient Http
 
-<PageTitle>DNF_ScriptViewer</PageTitle>
+<PageTitle>DNF_ScriptViewer - 데이터 검증</PageTitle>
 
+<div class="check-page">
 <h1>DNF_ScriptViewer</h1>
-<p class="sub">데이터 검증 결과 (타임라인 뷰어 화면은 개발 중)</p>
+<p class="sub">데이터 검증 결과 · <a href="">타임라인 뷰어로</a></p>
 
 @if (_set is null)
 {
@@ -40,6 +41,7 @@ else
         </details>
     }
 }
+</div>
 
 @code {
     private DataSet? _set;

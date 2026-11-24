@@ -1,18 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  DNF_ScriptViewer - 구간 정의 (2026-11-18, 테스트 영상 기준 초안)
+  DNF_ScriptViewer - 구간 정의 (2026-11-18 초안 → 2026-11-23 최종본 녹화 기준으로 다시 측정)
   - 구간 = 연계 묶음 × 세팅마다 끊지 않고 찍은 테이크 하나
   - VideoStart / VideoEnd: 영상 시작 기준 ms
   - Mark Time: 구간 시작(VideoStart) 기준 ms, 상태 변경만 기록
   - DefaultSetting: 모든 구간에 적용. 구간의 Setting이 있으면 그쪽이 우선. 적지 않은 스킬은 VP 0
   - Skill은 SkillInfo.xml의 SkillKey
 
-  [주의] 아래 Mark는 6~20fps로 본 대략값 (±50~170ms). 최종본 영상이 오면 60fps로 다시 측정
+  - 구간 시작은 첫 입력 30프레임(500ms) 전, 끝은 마지막 Idle 복귀 30프레임 뒤
+  - Mark는 60fps 최종본에서 캐릭터 자세가 처음 바뀐 프레임 (±1프레임, 약 17ms).
+    "(가려짐)" 주석이 붙은 Mark는 스킬 이펙트에 가려 앞뒤 프레임으로 추정한 값 (±3~5프레임)
   [주의] 류탄 보유 스택(*Stock) 시작값은 영상에서 읽지 못해 임시로 3. 측정 필요
 -->
 <Segments>
 
-  <Video Id="main" Source="youtube:{ID}" />
+  <!-- InputDelay: 녹화의 키 입력 표시보다 게임 캐릭터가 늦게 반응하는 시간(ms). 런타임은 입력 시퀀스 시각 + 이 값에 입력을 받음
+       (최종본에서 입력 직후 상태 변경(점프·투척 등)의 차이가 1~3프레임, 평균 약 2프레임) -->
+  <Video Id="main" Source="youtube:{ID}" InputDelay="33" />
 
   <!-- 모든 구간 공통 세팅 -->
   <!-- Level = 시연 캐릭터의 습득 스킬 레벨(네오플 API 캐릭터 스킬 조회) + 칭호의 1~100레벨 스킬 +1. 미습득 스킬(관통탄)은 적지 않음 -->
@@ -33,7 +37,7 @@
 
   <!-- 연계 1: 지상 평타 7타, 지상 섬광·빙결 한 개씩 -->
   <Segment Name="연계 1 지상 평타·류탄" Order="1" Combo="combo_1" Video="main"
-           VideoStart="8300" VideoEnd="16900" Input="Input/combo_1.xml">
+           VideoStart="517" VideoEnd="6250" Input="Input/combo_1.xml">
     <Start State="Idle">
       <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
@@ -43,18 +47,18 @@
       <Variable Name="IceCount" Value="0" />
     </Start>
     <Mark Time="0"    State="Idle" />
-    <Mark Time="700"  State="GroundAttack" />
-    <Mark Time="1700" State="GroundAttack_Finish" />
-    <Mark Time="2200" State="Idle" />
-    <Mark Time="3550" State="Flash_Ground" />
-    <Mark Time="3800" State="Idle" />
-    <Mark Time="5700" State="Ice_Ground" />
-    <Mark Time="5950" State="Idle" />
+    <Mark Time="516"  State="GroundAttackStart" />   <!-- 총 꺼내는 1타 (2026-11-23 GroundAttackStart 추가). 2타 GroundAttack 진입 시각은 측정 대기 -->
+    <Mark Time="1766" State="GroundAttack_Finish" />
+    <Mark Time="2133" State="Idle" />
+    <Mark Time="3283" State="Flash_Ground" />
+    <Mark Time="3433" State="Idle" />
+    <Mark Time="5066" State="Ice_Ground" />
+    <Mark Time="5233" State="Idle" />
   </Segment>
 
-  <!-- 연계 2: 공중 평타 → 높이 강제 착지 / 점프 후 공중 섬광·빙결 → 착지 -->
+  <!-- 연계 2: 점프 → 공중 평타 꾹 누르기 → 착지 / 점프 → 공중 섬광 → 착지 / 점프 → 공중 빙결 → 착지 (최종본: 류탄은 점프마다 하나씩) -->
   <Segment Name="연계 2 공중 평타·류탄" Order="2" Combo="combo_2" Video="main"
-           VideoStart="17000" VideoEnd="27200" Input="Input/combo_2.xml">
+           VideoStart="8667" VideoEnd="19283" Input="Input/combo_2.xml">
     <Start State="Idle">
       <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
@@ -64,22 +68,29 @@
       <Variable Name="IceCount" Value="1" />
     </Start>
     <Mark Time="0"    State="Idle" />
-    <Mark Time="1150" State="Jump" />
-    <Mark Time="1950" State="AirAttack" />
-    <Mark Time="5000" State="Landing" />
-    <Mark Time="5150" State="Crouch" />
-    <Mark Time="5300" State="Idle" />
-    <Mark Time="7350" State="Jump" />
-    <Mark Time="8000" State="Flash_Air" />
-    <Mark Time="8660" State="Ice_Air" />
-    <Mark Time="9000" State="Down" />
-    <Mark Time="9500" State="Landing" />
-    <Mark Time="9830" State="Idle" />
+    <Mark Time="533"   State="Jump" />
+    <Mark Time="1066"  State="AirAttack" />
+    <Mark Time="4000"  State="Down" />       <!-- 평타 키를 뗀 뒤 마지막 탄 후 하강 자세 -->
+    <Mark Time="4133"  State="Landing" />
+    <Mark Time="4233"  State="Crouch" />
+    <Mark Time="4350"  State="Idle" />
+    <Mark Time="6166"  State="Jump" />
+    <Mark Time="6800"  State="Flash_Air" />
+    <Mark Time="7316"  State="Down" />       <!-- 투척(19프레임) 뒤 7316 전까지는 점프 정점 자세 -->
+    <Mark Time="7650"  State="Landing" />
+    <Mark Time="7766"  State="Crouch" />
+    <Mark Time="7866"  State="Idle" />
+    <Mark Time="8333"  State="Jump" />
+    <Mark Time="9066"  State="Ice_Air" />
+    <Mark Time="9566"  State="Down" />
+    <Mark Time="9916"  State="Landing" />
+    <Mark Time="10033" State="Crouch" />
+    <Mark Time="10116" State="Idle" />
   </Segment>
 
-  <!-- 연계 3: 지상 강화 섬광·빙결 / 공중 섬광·빙결 2번씩 → 착지 / 공중 강화 섬광 → 니트로 착지 / 공중 강화 빙결 → 니트로 착지 -->
+  <!-- 연계 3: 지상 강화 섬광·빙결 / 공중 섬광·빙결 2번씩 → 니트로 착지 / 공중 강화 섬광 → 니트로 착지 / 공중 강화 빙결 → 니트로 착지 -->
   <Segment Name="연계 3 강화 류탄·니트로 착지" Order="3" Combo="combo_3" Video="main"
-           VideoStart="27200" VideoEnd="52000" Input="Input/combo_3.xml">
+           VideoStart="21183" VideoEnd="41167" Input="Input/combo_3.xml">
     <Start State="Idle">
       <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
@@ -89,33 +100,33 @@
       <Variable Name="IceCount" Value="2" />
     </Start>
     <Mark Time="0"     State="Idle" />
-    <Mark Time="2460"  State="Flash_Ground" />   <!-- 강화 -->
-    <Mark Time="2700"  State="Idle" />
-    <Mark Time="6130"  State="Ice_Ground" />     <!-- 강화 -->
-    <Mark Time="6300"  State="Idle" />
-    <Mark Time="10460" State="Jump" />
-    <Mark Time="11130" State="Flash_Air" />
-    <Mark Time="11630" State="Ice_Air" />
-    <Mark Time="12130" State="Flash_Air" />
-    <Mark Time="12630" State="Ice_Air" />
-    <Mark Time="13100" State="Down" />
-    <Mark Time="13460" State="Landing" />
-    <Mark Time="13800" State="Idle" />
-    <Mark Time="15800" State="Jump" />
-    <Mark Time="16460" State="Flash_Air" />      <!-- 강화 -->
-    <Mark Time="16900" State="NitroDown" />
-    <Mark Time="17150" State="Landing" />
-    <Mark Time="17300" State="Idle" />
-    <Mark Time="19650" State="Jump" />
-    <Mark Time="20300" State="Ice_Air" />        <!-- 강화 -->
-    <Mark Time="20900" State="NitroDown" />
-    <Mark Time="21150" State="Landing" />
-    <Mark Time="21250" State="Idle" />
+    <Mark Time="534"   State="Flash_Ground" />   <!-- 강화 -->
+    <Mark Time="684"   State="Idle" />
+    <Mark Time="4667"  State="Ice_Ground" />     <!-- 강화 -->
+    <Mark Time="4817"  State="Idle" />
+    <Mark Time="8617"  State="Jump" />
+    <Mark Time="9217"  State="Flash_Air" />
+    <Mark Time="9484"  State="Ice_Air" />        <!-- 섬광 투척 16프레임째에 빙결로 넘어감 -->
+    <Mark Time="10167" State="Flash_Air" />
+    <Mark Time="10534" State="Ice_Air" />
+    <Mark Time="11034" State="NitroDown" />      <!-- 최종본: 공중 4투척 뒤 일반 착지 대신 니트로 착지 -->
+    <Mark Time="11234" State="NitroLanding" />
+    <Mark Time="11400" State="Idle" />
+    <Mark Time="14084" State="Jump" />
+    <Mark Time="14684" State="Flash_Air" />      <!-- 강화 -->
+    <Mark Time="15100" State="NitroDown" />
+    <Mark Time="15350" State="NitroLanding" />
+    <Mark Time="15517" State="Idle" />
+    <Mark Time="17967" State="Jump" />
+    <Mark Time="18584" State="Ice_Air" />        <!-- 강화 -->
+    <Mark Time="19100" State="NitroDown" />
+    <Mark Time="19317" State="NitroLanding" />
+    <Mark Time="19484" State="Idle" />
   </Segment>
 
   <!-- 연계 4: 공중 섬광·빙결 → 오픈 파이어(VP 0) → 섬광·빙결 → 착지 -->
   <Segment Name="연계 4 오픈 파이어" Order="4" Combo="combo_4" Video="main"
-           VideoStart="52000" VideoEnd="58500" Input="Input/combo_4.xml">
+           VideoStart="46917" VideoEnd="51567" Input="Input/combo_4.xml">
     <Start State="Idle">
       <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
@@ -126,20 +137,20 @@
       <Variable Name="IceCount" Value="0" />
     </Start>
     <Mark Time="0"    State="Idle" />
-    <Mark Time="1500" State="Jump" />
-    <Mark Time="2000" State="Flash_Air" />
-    <Mark Time="2500" State="Ice_Air" />
-    <Mark Time="3000" State="OpenFire" />
-    <Mark Time="3660" State="Flash_Air" />
-    <Mark Time="4160" State="Ice_Air" />
-    <Mark Time="4500" State="Down" />
-    <Mark Time="5000" State="Landing" />
-    <Mark Time="5300" State="Idle" />
+    <Mark Time="533"  State="Jump" />
+    <Mark Time="1016" State="Flash_Air" />
+    <Mark Time="1383" State="Ice_Air" />
+    <Mark Time="1900" State="OpenFire" />
+    <Mark Time="2616" State="Flash_Air" />
+    <Mark Time="3133" State="Ice_Air" />
+    <!-- Down은 폭발 이펙트에 가려 측정 못 함 -->
+    <Mark Time="3916" State="Landing" />     <!-- (가려짐) -->
+    <Mark Time="4150" State="Idle" />
   </Segment>
 
   <!-- 연계 5: 공중 섬광·빙결 → 오픈 파이어 VP1 (보유 류탄 전부 투척) → 류탄이 없어 착지 -->
   <Segment Name="연계 5 오픈 파이어 VP1" Order="5" Combo="combo_5" Video="main"
-           VideoStart="64000" VideoEnd="72500" Input="Input/combo_5.xml">
+           VideoStart="57267" VideoEnd="62667" Input="Input/combo_5.xml">
     <Setting Skill="805" VP="1" />
     <Start State="Idle">
       <Variable Name="Height" Value="0" />
@@ -148,38 +159,37 @@
       <Variable Name="IceStock" Value="3" />
       <Variable Name="BurstStock" Value="3" />
       <Variable Name="PhotonStock" Value="3" />
-      <Variable Name="FlashCount" Value="2" />   <!-- 연계 4에서 2번씩 (오픈 파이어는 카운트 영향 없음). 다음 투척 강화 여부 영상으로 확인 필요 -->
+      <Variable Name="FlashCount" Value="2" />   <!-- 연계 4에서 2번씩 (오픈 파이어는 카운트 영향 없음) → 이 구간 첫 섬광·빙결이 강화 -->
       <Variable Name="IceCount" Value="2" />
     </Start>
     <Mark Time="0"    State="Idle" />
-    <Mark Time="2000" State="Jump" />
-    <Mark Time="2660" State="Flash_Air" />
-    <Mark Time="3330" State="Ice_Air" />
-    <Mark Time="3660" State="OpenFire" />
-    <Mark Time="4200" State="Down" />
-    <Mark Time="4830" State="Landing" />
-    <Mark Time="5000" State="Idle" />
+    <Mark Time="516"  State="Jump" />
+    <Mark Time="1150" State="Flash_Air" />   <!-- (가려짐) 아이템 발동 섬광 -->
+    <Mark Time="1500" State="Ice_Air" />
+    <Mark Time="2066" State="OpenFire" />
+    <!-- Down·Landing은 오픈 파이어 일괄 투척 폭발에 가려 측정 못 함 -->
+    <Mark Time="3400" State="Idle" />        <!-- (가려짐) -->
   </Segment>
 
-  <!-- 연계 6: 스탠바이 레디 시전 → 섬광·빙결 연속 투척 → 지속 시간 종료 시 피니시 → 착지 -->
+  <!-- 연계 6: 점프 → 스탠바이 레디 시전 → 빙결 키 꾹 누르기로 연속 투척 → 지속 시간 종료 시 피니시 → 착지 (최종본: 빙결만) -->
   <Segment Name="연계 6 스탠바이 레디" Order="6" Combo="combo_6" Video="main"
-           VideoStart="72800" VideoEnd="80900" Input="Input/combo_6.xml">
+           VideoStart="65817" VideoEnd="72167" Input="Input/combo_6.xml">
     <Start State="Idle">
       <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
       <Variable Name="FlashStock" Value="3" />
       <Variable Name="IceStock" Value="3" />
-      <Variable Name="FlashCount" Value="0" />   <!-- TODO: 연계 5까지의 누적값 확인 -->
+      <Variable Name="FlashCount" Value="0" />   <!-- 연계 5의 섬광·빙결이 강화(세 번째)라 0 -->
       <Variable Name="IceCount" Value="0" />
       <Variable Name="StandbyReady_FinishAttack" Value="False" />
     </Start>
     <Mark Time="0"    State="Idle" />
-    <Mark Time="860"  State="Jump" />
-    <Mark Time="1360" State="StandbyReady_Cast" />
-    <Mark Time="1530" State="StandbyReady_Hover" />
-    <!-- 체공 ↔ 투척 왕복 Mark는 최종본에서 측정 (아주 짧게 반복) -->
-    <Mark Time="4030" State="StandbyReady_Finish" />
-    <Mark Time="5860" State="Idle" />   <!-- 하강·착지는 이펙트에 가려 최종본에서 측정 -->
+    <Mark Time="533"  State="Jump" />
+    <Mark Time="1216" State="StandbyReady_Cast" />
+    <Mark Time="1516" State="StandbyReady_Hover" />    <!-- (가려짐) 시전 이펙트 -->
+    <!-- 체공 ↔ 빙결 투척 왕복(약 20프레임 간격)은 이펙트에 가려 Mark로 적지 않음 -->
+    <Mark Time="4183" State="StandbyReady_Finish" />
+    <Mark Time="5316" State="Idle" />   <!-- (가려짐) 하강·착지는 빙결 폭발 이펙트에 가려 측정 못 함 -->
   </Segment>
 
 </Segments>

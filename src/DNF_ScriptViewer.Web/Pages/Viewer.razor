@@ -92,13 +92,21 @@
                 <VarPanel Set="_set" Result="_result" Time="_t" />
             </div>
             <section class="side">
+                @{ var probe = _seg is null ? null : BranchProbe.Probe(_set, _seg, _result, _input, _t); }
                 <div class="side-tabs">
-                    <button class="on">스크립트</button>
-                    <button class="later" title="작업 예정 8번">스테이트 브랜치</button>
+                    <button class="@(_tab == 0 ? "on" : "")" @onclick="() => _tab = 0">스크립트</button>
+                    <button class="@(_tab == 1 ? "on" : "")" @onclick="() => _tab = 1">스테이트 브랜치</button>
                     <button class="later" title="작업 예정 9번">데이터 링크</button>
                 </div>
-                <div class="side-body placeholder">
-                    현재 액션 <b>@(cur?.State ?? "-")</b> — 스크립트 XML과 실행 줄 강조는 다음 회차에서
+                <div class="side-body">
+                    @if (_tab == 0)
+                    {
+                        <ScriptTab Source="_set.ActionScriptSource" Script="_set.ActionScript" Probe="probe" OnSeek="Seek" />
+                    }
+                    else
+                    {
+                        <BranchTab Set="_set" Result="_result" Probe="probe" Time="_t" OnSeek="Seek" />
+                    }
                 </div>
             </section>
         </div>
@@ -174,6 +182,7 @@
     private double _speed = 1;
     private double _zoom = 1;
     private bool _debugOpen = true;
+    private int _tab; // 오른쪽 탭: 0 스크립트, 1 스테이트 브랜치
 
     /// <summary>타임라인에서 누른 액션 막대 — 현재 시각과 그 액션 시작의 차이(측정한 액션 길이)를 보여 줌</summary>
     private TlItem? _selected;

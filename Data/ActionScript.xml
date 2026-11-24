@@ -136,8 +136,8 @@
 
   <!-- ===================== 기본 ===================== -->
 
-  <Idle SkillKey="None" Animation="ani_idle" StartTime="0" EndTime="" ActionSpeedType="None" GuardType="None">
-    <NormalBranch StartTime="0" EndTime="ActionEnd()">
+  <Idle SkillKey="None" Animation="ani_idle" StartTime="0" EndTime="500" ActionSpeedType="None" GuardType="None">
+    <NormalBranch StartTime="0" EndTime="500">
       <!-- 지상 액션으로 브랜치 가능 -->
       <GroundBranch_Func />
       <MoveBranch_Func />

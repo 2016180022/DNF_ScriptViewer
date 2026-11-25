@@ -28,6 +28,10 @@ public static class DiagnosticCodes
         ["AS018"] = "미구현 액션으로 가는 브랜치",
         ["AS019"] = "변수·상수 이름 형식",
         ["AS020"] = "스킬이 아닌 액션의 CoolTime",
+        ["AS021"] = "없는 오브젝트를 던짐",
+        ["AS022"] = "던지지 않는 오브젝트",
+        ["AS023"] = "RepeatAttack의 EndTime (RepeatCount로 대체)",
+        ["AS024"] = "조건에 계산 제외 변수(Ignore) 사용",
 
         ["LNK001"] = "SkillInfo에 없는 스킬 키",
         ["LNK002"] = "BuffIndex 형식 오류",

@@ -147,13 +147,19 @@ public static class InputSequenceLoader
         var seq = new InputSequence { File = file, Name = doc.Root.Str("Name") };
         foreach (var e in doc.Root.Elements())
         {
-            if (e.Name.LocalName != "Input")
+            switch (e.Name.LocalName)
             {
-                diag.Warn("INP000", e.Src(file), $"알 수 없는 요소 <{e.Name.LocalName}>");
-                continue;
+                case "Input":
+                    seq.Inputs.Add(new InputEvent(e.Int("Time", file, diag, "INP003"), e.Str("Command"),
+                        e.Int("Hold", file, diag, "INP003"), e.Src(file)));
+                    break;
+                case "Event": // 영상에서 잰 사건 (착지 등)
+                    seq.Inputs.Add(new InputEvent(e.Int("Time", file, diag, "INP003"), e.Str("Name"), null, e.Src(file), IsEvent: true));
+                    break;
+                default:
+                    diag.Warn("INP000", e.Src(file), $"알 수 없는 요소 <{e.Name.LocalName}>");
+                    break;
             }
-            seq.Inputs.Add(new InputEvent(e.Int("Time", file, diag, "INP003"), e.Str("Command"),
-                e.Int("Hold", file, diag, "INP003"), e.Src(file)));
         }
         return seq;
     }

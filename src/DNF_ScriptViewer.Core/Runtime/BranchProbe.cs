@@ -153,14 +153,16 @@ public static class BranchProbe
         }
         foreach (var x in r.Vars) Mark(x.Time, x.Src);
         foreach (var x in r.Skips) Mark(x.Time, x.Src);
-        // 타격·버프는 발동시킨 액션 구간에 묶음 (BuffIndex 지연으로 액션이 끝난 뒤 들어가도 그 액션의 줄로)
+        // 타격·버프는 발동시킨 액션 구간에 묶음 (BuffIndex 지연으로 액션이 끝난 뒤 들어가도 그 액션의 줄로).
+        // 오브젝트가 낸 것은 던진 줄(ThrowObject AttackFrame)로 — 오브젝트 정의 줄은 액션 밖이라 표시하지 않음
         var owners = Owners(a);
-        void MarkOwned(int time, SourceRef src)
+        void MarkOwned(int time, SourceRef owner)
         {
-            if (time <= t && OwnerSpan(r, owners, src, time) == span) lines.Add(src.Line);
+            if (time <= t && OwnerSpan(r, owners, owner, time) == span) lines.Add(owner.Line);
         }
-        foreach (var x in r.Hits) MarkOwned(x.Time, x.Src);
-        foreach (var x in r.Buffs) MarkOwned(x.Start, x.Src);
+        foreach (var x in r.Hits) MarkOwned(x.Time, x.OwnerSrc);
+        foreach (var x in r.Buffs) MarkOwned(x.Start, x.OwnerSrc);
+        foreach (var x in r.Objects) MarkOwned(x.Start, x.Src);
 
         // 기록이 남은 BuffFrame(일부만 발동해도)을 품은 AttackFrame도 실행 표시 (중첩이면 바깥까지)
         bool MarkFrames(IEnumerable<ScriptNode> nodes)
@@ -368,7 +370,7 @@ public static class BranchProbe
             }
             // 누르고 있는 키: 녹화 시각 + 입력 지연부터 Hold 동안
             if (input is not null)
-                foreach (var e in input.Inputs.Where(e => e.Time is >= 0))
+                foreach (var e in input.Inputs.Where(e => e.Time is >= 0 && !e.IsEvent))
                 {
                     var s = e.Time!.Value + r.InputDelay;
                     _holds.Add((e.Command, s, s + (e.Hold ?? 0)));

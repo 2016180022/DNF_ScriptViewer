@@ -31,9 +31,9 @@ else
         {
             var sp = p.Span;
             var loop = cur.LoopPart;
-            var hits = Owned(cur, Result.Hits, h => h.Time, h => h.Src);
-            var gained = Owned(cur, Result.Buffs.Where(b => b.Target == BuffTarget.Player), b => b.Start, b => b.Src);
-            var applied = Owned(cur, Result.Buffs.Where(b => b.Target == BuffTarget.Enemy), b => b.Start, b => b.Src);
+            var hits = Owned(cur, Result.Hits, h => h.Time, h => h.OwnerSrc);
+            var gained = Owned(cur, Result.Buffs.Where(b => b.Target == BuffTarget.Player), b => b.Start, b => b.OwnerSrc);
+            var applied = Owned(cur, Result.Buffs.Where(b => b.Target == BuffTarget.Enemy), b => b.Start, b => b.OwnerSrc);
             <div class="bt-section">
                 <div class="bt-title">
                     액션 세부 사항 <b>@cur.Name@(loop ? $" ×{cur.Rounds}" : "")</b>

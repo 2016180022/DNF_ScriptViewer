@@ -106,8 +106,11 @@ public sealed class SegmentsData
 
 // ===================== 입력 시퀀스 =====================
 
-/// <summary>Hold가 있으면 Time~Time+Hold 동안 KeyDown 참</summary>
-public sealed record InputEvent(int? Time, string Command, int? Hold, SourceRef Src);
+/// <summary>
+/// Hold가 있으면 Time~Time+Hold 동안 KeyDown 참.
+/// IsEvent = 키 입력이 아니라 영상에서 잰 사건(&lt;Event Time Name /&gt;, 착지 Land 등) — 입력 지연을 적용하지 않고, 상태가 바뀌어도 버리지 않음
+/// </summary>
+public sealed record InputEvent(int? Time, string Command, int? Hold, SourceRef Src, bool IsEvent = false);
 
 public sealed class InputSequence
 {

@@ -19,4 +19,8 @@
   <Input Time="17934" Command="Jump" />
   <Input Time="18567" Command="Skill_802" />
   <Input Time="19067" Command="NitroDown" />
+  <!-- 영상 사건: 착지 (발이 땅에 닿는 시각, Segments의 Landing·NitroLanding Mark와 같은 시각). 입력 지연 없음 -->
+  <Event Time="11234" Name="Land" />
+  <Event Time="15350" Name="Land" />
+  <Event Time="19317" Name="Land" />
 </InputSequence>

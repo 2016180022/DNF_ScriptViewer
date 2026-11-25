@@ -27,6 +27,12 @@ public static partial class KnownNames
         "Jump", "Attack", "Move", "Dash", "NitroDown",
     };
 
+    /// <summary>
+    /// 영상 사건 (입력 시퀀스의 &lt;Event Name&gt;). 조건식에서는 입력 커맨드처럼 쓰고 브랜치가 쓰면 소비.
+    /// Land = 착지 (높이는 계산하지 않으므로 착지 시각은 영상에서 받음)
+    /// </summary>
+    public static readonly IReadOnlySet<string> Events = new HashSet<string> { "Land" };
+
     public static readonly IReadOnlySet<string> Literals = new HashSet<string> { "True", "False", "None" };
 
     [GeneratedRegex(@"^Skill_(\d+)$")]
@@ -39,5 +45,6 @@ public static partial class KnownNames
         return m.Success ? int.Parse(m.Groups[1].Value) : null;
     }
 
-    public static bool IsInputCommand(string name) => InputCommands.Contains(name) || SkillCommandKey(name) is not null;
+    /// <summary>조건식에서 "아직 쓰지 않은 눌림"으로 평가하는 이름: 입력 커맨드·Skill_{키}·영상 사건(Land)</summary>
+    public static bool IsInputCommand(string name) => InputCommands.Contains(name) || SkillCommandKey(name) is not null || Events.Contains(name);
 }

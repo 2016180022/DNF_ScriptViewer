@@ -36,6 +36,7 @@ public sealed class TimelineModel
             MarkRow(r),
             StateRow(set, r),
             InputRow(r, input, showDelay),
+            ObjectRow(r),
             HitRow(r),
             BuffRow("버프 (플레이어)", r.Buffs.Where(b => b.Target == BuffTarget.Player), r.DurationMs),
             BuffRow("상태 이상 (허수아비)", r.Buffs.Where(b => b.Target == BuffTarget.Enemy), r.DurationMs),
@@ -93,7 +94,7 @@ public sealed class TimelineModel
         var items = new List<TlItem>();
         foreach (var u in r.Inputs) Lane(u.Command);
         if (input is not null)
-            foreach (var e in input.Inputs)
+            foreach (var e in input.Inputs.Where(e => !e.IsEvent))
                 if (e.Time is int rt && e.Hold is int h && h > 0)
                 {
                     var et = rt + shift;
@@ -108,9 +109,11 @@ public sealed class TimelineModel
                 InputResult.Discarded => ("in discarded", $"버림 {u.ResultTime}ms (상태 변경)"),
                 _ => ("in unused", "안 씀"),
             };
-            var rec = u.PressTime - r.InputDelay;
+            var rec = u.RecordedTime(r.InputDelay);
             var lane = Lane(u.Command);
-            if (showDelay && r.InputDelay > 0)
+            if (u.IsEvent) // 영상 사건(착지 등): 입력 지연 없음
+                items.Add(new TlItem(ItemKind.Dot, u.PressTime, u.PressTime, lane, css, "", $"{u.Command} (영상 사건) {u.PressTime}ms → {res}"));
+            else if (showDelay && r.InputDelay > 0)
             {
                 var tip = $"{u.Command} 녹화 {rec}ms → 적용 {u.PressTime}ms (입력 지연 {r.InputDelay}ms) → {res}";
                 items.Add(new TlItem(ItemKind.Bar, rec, u.PressTime, lane, "delay", "", tip));
@@ -120,6 +123,23 @@ public sealed class TimelineModel
                 items.Add(new TlItem(ItemKind.Dot, u.PressTime, u.PressTime, lane, css, "", $"{u.Command} 눌림 {u.PressTime}ms → {res}"));
         }
         return new TlRow("입력", cmds.Count == 0 ? "없음" : null, Math.Max(1, cmds.Count), items, cmds);
+    }
+
+    // 던진 오브젝트: 던진 시각 ~ 충돌(폭발) 시각 막대. 겹치면 다음 줄로 (비어 있는 첫 줄)
+    private static TlRow ObjectRow(SegmentResult r)
+    {
+        var laneEnds = new List<int>();
+        var items = new List<TlItem>();
+        foreach (var o in r.Objects.OrderBy(o => o.Start))
+        {
+            var lane = laneEnds.FindIndex(e => e <= o.Start);
+            if (lane < 0) { laneEnds.Add(0); lane = laneEnds.Count - 1; }
+            var end = Math.Max(o.Impact, o.Start + 1);
+            laneEnds[lane] = end;
+            items.Add(new TlItem(ItemKind.Bar, o.Start, end, lane, "buff", o.Object,
+                $"{o.Object} 투척 {o.Start}ms → 충돌 {o.Impact}ms ({o.Impact - o.Start}ms)"));
+        }
+        return new TlRow("오브젝트", r.Objects.Count == 0 ? "없음" : $"{r.Objects.Count}개", Math.Max(1, laneEnds.Count), items);
     }
 
     private static TlRow HitRow(SegmentResult r)

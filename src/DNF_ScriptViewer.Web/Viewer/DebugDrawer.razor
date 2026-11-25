@@ -32,7 +32,7 @@
             case "inputs":
                 @foreach (var i in Result.Inputs)
                 {
-                    var shown = ShowDelay ? i.PressTime - Result.InputDelay : i.PressTime;
+                    var shown = ShowDelay ? i.RecordedTime(Result.InputDelay) : i.PressTime;
                     <div class="drow" @onclick="() => Seek(shown)"><span class="t">@shown</span><span>@i.Command</span>@if (ShowDelay && Result.InputDelay > 0) {<span class="src">녹화 → 적용 @i.PressTime</span>}<span class="@InputCss(i)">@InputText(i)</span><span class="src">@i.Src</span></div>
                 }
                 break;

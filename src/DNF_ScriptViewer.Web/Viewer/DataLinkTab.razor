@@ -187,12 +187,13 @@ else
         return ex.Terms.Count == 1 ? $"{text}({ex.Terms[0].Item})" : text;
     }
 
-    // 이 BuffFrame이 현재 회차(구간)에서 발동시킨 기록 수: t까지 / 전체 (타격 + 버프·상태 이상)
+    // 이 BuffFrame이 현재 회차(구간)에서 발동시킨 기록 수: t까지 / 전체 (타격 + 버프·상태 이상).
+    // 오브젝트 안의 BuffFrame은 여러 액션이 같이 쓰므로, 발동시킨 액션은 던진 줄(OwnerSrc)로 찾음
     private (int Now, int Total) Fired(BuffFrameNode bf, StateSpan span, IReadOnlyDictionary<int, string> owners)
     {
-        var times = Result!.Hits.Where(h => h.Src == bf.Src).Select(h => h.Time)
-            .Concat(Result.Buffs.Where(b => b.Src == bf.Src).Select(b => b.Start))
-            .Where(t => BranchProbe.OwnerSpan(Result, owners, bf.Src, t) == span).ToList();
+        var times = Result!.Hits.Where(h => h.Src == bf.Src).Select(h => (T: h.Time, O: h.OwnerSrc))
+            .Concat(Result.Buffs.Where(b => b.Src == bf.Src).Select(b => (T: b.Start, O: b.OwnerSrc)))
+            .Where(x => BranchProbe.OwnerSpan(Result, owners, x.O, x.T) == span).Select(x => x.T).ToList();
         return (times.Count(t => t <= Time), times.Count);
     }
 }

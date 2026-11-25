@@ -7,7 +7,7 @@ using DNF_ScriptViewer.Core.Model;
 namespace DNF_ScriptViewer.Core.Loading;
 
 /// <summary>
-/// ActionScript.xml 로더. 최상위: CharacterVariables / Constants / &lt;이름_Func&gt;(정의) / 그 외는 액션.
+/// ActionScript.xml 로더. 최상위: CharacterVariables / Constants / Objects(투척 오브젝트) / &lt;이름_Func&gt;(정의) / 그 외는 액션.
 /// 액션 안의 &lt;이름_Func /&gt;는 참조 — 정의·참조는 위치로 구분
 /// </summary>
 public static partial class ActionScriptLoader
@@ -36,7 +36,7 @@ public static partial class ActionScriptLoader
                         }
                         var vn = v.Str("Name");
                         if (data.FindVariable(vn) is not null) diag.Warn("AS001", v.Src(file), $"캐릭터 변수 이름 중복: {vn}");
-                        data.Variables.Add(new CharacterVariable(vn, v.Str("Value"), v.Src(file)));
+                        data.Variables.Add(new CharacterVariable(vn, v.Str("Value"), v.Src(file), v.Str("Ignore") == "True"));
                     }
                     break;
 
@@ -51,6 +51,15 @@ public static partial class ActionScriptLoader
                         var cn = c.Str("Name");
                         if (data.FindConstant(cn) is not null) diag.Warn("AS001", c.Src(file), $"상수 이름 중복: {cn}");
                         data.Constants.Add(new Constant(cn, c.Str("Value"), c.Str("Desc"), c.Src(file)));
+                    }
+                    break;
+
+                case "Objects":
+                    foreach (var o in e.Elements())
+                    {
+                        var obj = new ObjectDef(o.Name.LocalName, o.Attrs(), o.Src(file), ParseNodes(o.Elements(), file, diag));
+                        if (!data.Objects.TryAdd(obj.Name, obj)) diag.Warn("AS001", obj.Src, $"오브젝트 이름 중복: {obj.Name}");
+                        data.ObjectList.Add(obj);
                     }
                     break;
 

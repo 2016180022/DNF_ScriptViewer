@@ -15,23 +15,42 @@ public sealed record Transition(int Time, string From, string To, int BranchInde
 /// <summary>변수 변화 (값이 바뀐 때만)</summary>
 public sealed record VarChange(int Time, string Name, RtValue Old, RtValue New, SourceRef Src);
 
-/// <summary>타격 (범위 안 명중 가정). 피해 = 기본 % × 패시브 배율(곱연산)</summary>
+/// <summary>
+/// 타격 (범위 안 명중 가정). 피해 = 기본 % × 패시브 배율(곱연산). Src = BuffFrame 줄,
+/// Via = 오브젝트가 낸 타격이면 그 오브젝트를 던진 줄(ThrowObject AttackFrame) — 발동시킨 액션은 OwnerSrc로 찾음
+/// </summary>
 public sealed record HitRecord(int Time, int SkillKey, int BuffKey, string BuffName,
-    double BasePercent, double Multiplier, SourceRef Src)
+    double BasePercent, double Multiplier, SourceRef Src, SourceRef? Via = null)
 {
     public double DamagePercent => BasePercent * Multiplier;
+    /// <summary>발동시킨 액션을 찾을 줄 (오브젝트면 던진 줄, 아니면 BuffFrame 줄)</summary>
+    public SourceRef OwnerSrc => Via ?? Src;
 }
 
 public enum BuffTarget { Player, Enemy }
 
-/// <summary>버프·상태 이상 구간. End가 null이면 구간 끝까지. Level = Stack 레벨 (레벨이 바뀌면 그 시각에 구간이 나뉨, Stack이 아니면 1)</summary>
-public sealed record BuffSpan(int BuffKey, string Name, BuffTarget Target, int Start, int? End, SourceRef Src, int Level = 1);
+/// <summary>
+/// 버프·상태 이상 구간. End가 null이면 구간 끝까지. Level = Stack 레벨 (레벨이 바뀌면 그 시각에 구간이 나뉨, Stack이 아니면 1).
+/// Via = 오브젝트가 건 버프면 그 오브젝트를 던진 줄
+/// </summary>
+public sealed record BuffSpan(int BuffKey, string Name, BuffTarget Target, int Start, int? End, SourceRef Src, int Level = 1, SourceRef? Via = null)
+{
+    public SourceRef OwnerSrc => Via ?? Src;
+}
+
+/// <summary>던진 오브젝트 하나: 던진 시각 ~ 충돌(폭발) 시각. Src = 던진 줄(ThrowObject AttackFrame)</summary>
+public sealed record ObjectSpan(string Object, int Start, int Impact, SourceRef Src);
 
 public enum InputResult { Used, Discarded, Unused }
 
 /// <summary>입력 눌림의 결과: 브랜치가 씀 / 상태가 바뀌어 버림 / 구간 끝까지 안 씀.
-/// PressTime은 런타임이 눌림을 등록한 시각(녹화 시각 + 입력 지연), Src는 입력 시퀀스의 줄</summary>
-public sealed record InputUse(int PressTime, string Command, InputResult Result, int? ResultTime, SourceRef Src, SourceRef? UsedBy);
+/// PressTime은 런타임이 눌림을 등록한 시각(녹화 시각 + 입력 지연), Src는 입력 시퀀스의 줄.
+/// IsEvent = 영상 사건(착지 등) — 입력 지연 없이 영상 시각 그대로 등록</summary>
+public sealed record InputUse(int PressTime, string Command, InputResult Result, int? ResultTime, SourceRef Src, SourceRef? UsedBy, bool IsEvent = false)
+{
+    /// <summary>녹화(영상) 시각: 키 입력은 PressTime − 입력 지연, 영상 사건은 PressTime 그대로</summary>
+    public int RecordedTime(int inputDelay) => IsEvent ? PressTime : PressTime - inputDelay;
+}
 
 /// <summary>조건은 참이었지만 타지 않은 브랜치 (미구현 ActionIgnore, 쿨타임, 대상 액션 없음). 같은 상태 안에서는 처음 한 번만 기록</summary>
 public sealed record BranchSkip(int Time, string State, string Target, string Reason, SourceRef Src);
@@ -57,6 +76,7 @@ public sealed class SegmentResult
     public List<VarChange> Vars { get; } = new();
     public List<HitRecord> Hits { get; } = new();
     public List<BuffSpan> Buffs { get; } = new();
+    public List<ObjectSpan> Objects { get; } = new();
     public List<InputUse> Inputs { get; } = new();
     public List<BranchSkip> Skips { get; } = new();
     public List<CoolTimeSpan> CoolTimes { get; } = new();

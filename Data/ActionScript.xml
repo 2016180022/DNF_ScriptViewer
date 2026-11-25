@@ -45,7 +45,8 @@
     - Value는 대입. 증감은 식으로 (Ex. Value="NitroStock - 1")
     - EndTime을 함께 적으면 그 구간 동안 매 틱 적용
   [공격] <AttackFrame AttackType TargetType StartTime ... Condition> 안에 <BuffFrame SkillKey BuffIndex /> (데이터 링크: 스킬의 BuffKey 목록 중 몇 번째인지)
-  [높이] Height는 물리 없이 구간별 일정 속도로 근사 (점프 +, 하강 -, 공중 평타는 타격마다 감소). 값은 영상 대조 후 조정
+  [높이] Height는 계산 제외(Ignore="True") — 높이 식(점프 +, 하강 -, 공중 평타는 타격마다 감소)은 설계 기록으로만 남기고 런타임은 계산하지 않음.
+  * 착지는 영상에서 잰 착지 시각을 입력 시퀀스의 <Event Name="Land" />로 받아 바로 브랜치 (ForceLanding_Func·NitroDown). 공중 여부 조건은 InAir
   [Loop] LoopCount() = 같은 액션으로 연속 재진입한 횟수 (1타 = 0)
   [CoolTime] 기본적으로 스킬의 쿨타임 불러오는 함수 사용 (getSkillCoolTime(@SkillKey)) (류탄은 지상·공중 고정값, 스탠바이 투척은 0)
   * 쿨타임 속성을 적용한 액션 진입과 동시에 쿨타임 시작 (보통 스킬의 가장 첫 액션에서 적용)
@@ -56,7 +57,11 @@
   [BuffFrame] BuffFrame 안에 StartTime을 둔 이유: AttackFrame의 StartTime을 늦게 적용하면 액션에는 진입했는데, AttackFrame 들어가기 전에 강제로 액션이 끊겼을 경우에는 공격하지 않는 경우가 있음. 인게임에서 테스트했을 때 공격이 끊기지 않는다면 0ms에 AttackFrame이 바로 발동한다고 보고, BuffIndex 적용 타이밍을 뒤로 미뤄서 실제 공격 타이밍을 맞춤.
   [BuffIndex] BuffIndex의 Index값 뒤 () 안에 있는 숫자는 딜레이를 부여. 단위는 ms.
   * 여러 개는 공백으로 구분 (Ex. BuffIndex="0 1" = 0번·1번 함께 적용, "0(200) 0(400)" = 200ms·400ms에 0번)
-  [AttackType] AttackArrow(투사체: AttackRange 사거리·ArrowSpeed·Piercing) | AttackRange(범위 1회: RangeType Round(AttackRange 반지름·AttackAngle) / Rect(RangeWidth·RangeHeight), Offset) | RepeatAttack(범위 지속: EndTime·RepeatTick)
+  [AttackType] AttackArrow(투사체: AttackRange 사거리·ArrowSpeed·Piercing) | AttackRange(범위 1회: RangeType Round(AttackRange 반지름·AttackAngle) / Rect(RangeWidth·RangeHeight), Offset) | RepeatAttack(범위 지속: StartTime에 첫 타, RepeatTick마다 RepeatCount번. EndTime 없음) | ThrowObject(오브젝트 투척, 아래 [오브젝트])
+  [오브젝트] 최상위 <Objects> 안에 투척물(류탄 등)을 정의하고, 액션은 <AttackFrame AttackType="ThrowObject" Object ImpactDelay ThrowAngle ThrowSpeed CollideType>으로 던짐
+  * 던진 순간(StartTime)부터 ImpactDelay(ms, 영상 측정값) 뒤에 충돌 → 오브젝트 안의 AttackFrame 실행 (오브젝트 안의 시간은 충돌 순간 = 0 기준)
+  * 조건(일반·강화 등)은 던지는 순간에 판정. 던진 뒤 액션이 끝나거나 바뀌어도 오브젝트의 공격은 끝까지 진행
+  * ThrowAngle(보는 방향 가로 = 0, 위 +, 아래 −)·ThrowSpeed·CollideType(Enemy·Ground)은 기록용 — 중력·탄도는 계산하지 않음 (이유는 <Objects> 주석)
   [Move] <Move Speed Direction /> 액션 동안 이동, <Move StartTime Distance Direction /> 그 시점에 Distance(px)만큼 한 번 이동
   [변수 값] 참거짓은 True / False (Ex. StandbyReady_FinishAttack == True)
   [초기화 시점] 강화 카운트·류탄 스택처럼 같은 액션 안의 조건이 참조하는 값은 StartTime="Escape"(액션을 나갈 때) 초기화. 0ms에 초기화하면 뒤의 AttackFrame·BuffFrame 조건이 바뀐 값을 봄
@@ -65,7 +70,8 @@
 
   <!-- ===================== 캐릭터 변수 ===================== -->
   <CharacterVariables>
-    <Variable Name="Height" Value="0" />                       <!-- 높이 (물리 없이 스크립트가 직접 조절) -->
+    <Variable Name="Height" Value="0" Ignore="True" />   <!-- 높이 (계산 제외: 식은 높이 설계 기록으로만 남김. 착지는 영상의 Land 사건, 공중 여부는 InAir) -->
+    <Variable Name="InAir" Value="False" />                   <!-- 공중 여부 (점프 계열 액션에서 True, 착지 액션에서 False) -->
     <Variable Name="NowDirection" Value="None" />              <!-- 이동·대시 중 현재 방향 -->
 
     <Variable Name="NitroStock" Value="8" />                   <!-- 니트로 모터 스택. 착지 시 8로 회복 -->
@@ -82,14 +88,14 @@
 
   <!-- ===================== 상수 ===================== -->
   <Constants>
-    <Constant Name="LAND_HEIGHT" Value="" Desc="강제 착지 기준 높이 (영상 대조 후 기입). Height 트랙에 기준선으로 표시" />
+    <Constant Name="GRENADE_THROW_SPEED" Value="1.0" Desc="류탄 투척 세기 (모든 류탄 공통). ThrowObject의 ThrowSpeed가 참조하는 기록용 값 — 탄도는 계산하지 않음" />
   </Constants>
 
   <!-- ===================== Func 정의 ===================== -->
 
-  <!-- ① 공중 액션 최우선: 높이 기준 이하면 강제 착지 -->
+  <!-- ① 공중 액션 최우선: 착지 사건(Land, 영상에서 잰 착지 시각)을 받으면 강제 착지 -->
   <ForceLanding_Func>
-    <Branch ActionName="Landing" Condition="Height &lt;= LAND_HEIGHT" />
+    <Branch ActionName="Landing" Condition="Land" />
   </ForceLanding_Func>
 
   <!-- ② 공중 액션 전체: 스페이스바(NitroDown)로 니트로 하강 -->
@@ -208,6 +214,8 @@
   <!-- 점프: 상승 후 Down으로 -->
   <!-- ani_Jump 의 구성: 아주 약간 크라우치(준비) 후, 마지막까지 점프 자세 -->
   <Jump SkillKey="None" Animation="ani_jump" StartTime="0" EndTime="530" ActionSpeedType="" GuardType="None">
+    <!-- 공중으로 -->
+    <Variable Name="InAir" StartTime="0" Value="True" />
     <!-- 상승: 구간 동안 매 틱 일정 속도로 증가 (물리 없이 구간별 일정 속도로 근사) -->
     <!-- 곡선에 가깝게 하려면 구간을 나눠 적음 (Ex. 5~200ms +1.2, 200~ActionEnd() +0.5). 속도 값은 세그먼트 대조 후 조정 -->
     <!-- StartTime은 임의값. 크라우치가 끝나고 점프가 시작되므로 시작 값이 필요함 -->
@@ -231,7 +239,7 @@
     <!-- 하강: 액션 내내 매 틱 일정 속도로 감소. 속도 값은 세그먼트 대조 후 조정 -->
     <Variable Name="Height" StartTime="0" EndTime="ActionEnd()" Value="Height - 0.6" />
 
-    <!-- 일정 높이 이하에 도달하면 강제로 착지 -->
+    <!-- 착지 사건(Land)을 받으면 강제로 착지 -->
     <ForceLanding_Func />
 
     <NormalBranch StartTime="0" EndTime="ActionEnd()">
@@ -244,7 +252,7 @@
       <NitroDownBranch_Func />
 
       <!-- 안전장치: 모든 액션에 ActionEnd() 조건 브랜치 필수 -->
-      <Branch ActionName="Landing" Condition="ActionEnd()" />
+      <Branch ActionName="Down" Condition="ActionEnd()" />   <!-- 착지는 Land 사건으로만 — 애니가 끝나면 하강을 이어감 -->
     </NormalBranch>
   </Down>
 
@@ -254,8 +262,8 @@
     <Variable Name="Height" StartTime="0" EndTime="ActionEnd()" Value="Height - 1.0" />
 
     <NormalBranch StartTime="0" EndTime="ActionEnd()">
-      <!-- 일정 높이 이하에 도달하면 니트로 착지 (일반 강제 착지 ForceLanding_Func 대신 — 니트로 착지는 크라우치 없이 바로 Idle) -->
-      <Branch ActionName="NitroLanding" Condition="Height &lt;= LAND_HEIGHT" />
+      <!-- 착지 사건(Land)을 받으면 니트로 착지 (일반 강제 착지 ForceLanding_Func 대신 — 니트로 착지는 크라우치 없이 바로 Idle) -->
+      <Branch ActionName="NitroLanding" Condition="Land" />
       <Branch ActionName="NitroLanding" Condition="ActionEnd()" />
     </NormalBranch>
   </NitroDown>
@@ -264,6 +272,7 @@
   <!-- EndTime: 최종본 측정 6~7프레임 (2026-11-23) -->
   <Landing SkillKey="None" Animation="ani_landing" StartTime="0" EndTime="117" ActionSpeedType="" GuardType="None">
     <Variable Name="Height" StartTime="0" Value="0" />
+    <Variable Name="InAir" StartTime="0" Value="False" />
 
     <!-- 착지 시 니트로 스택 모두 회복 -->
     <Variable Name="NitroStock" StartTime="0" Value="8" />
@@ -277,6 +286,7 @@
   <!-- 같은 Landing을 쓰면 니트로 여부 변수·조건 관리가 필요해 액션을 나눔. EndTime: 최종본 측정 10프레임 -->
   <NitroLanding SkillKey="None" Animation="ani_landing" StartTime="0" EndTime="167" ActionSpeedType="" GuardType="None">
     <Variable Name="Height" StartTime="0" Value="0" />
+    <Variable Name="InAir" StartTime="0" Value="False" />
 
     <!-- 착지 시 니트로 스택 모두 회복 -->
     <Variable Name="NitroStock" StartTime="0" Value="8" />
@@ -605,8 +615,63 @@
 
   <!-- ===================== 류탄 (6개 액션, 애니는 지상/공중 2개) ===================== -->
 
+  <!-- 류탄 오브젝트: 류탄 액션(지상·공중·스탠바이-레디)이 AttackType="ThrowObject"로 던지고, ImpactDelay 뒤 충돌한 순간(= 0ms)부터 아래 AttackFrame을 실행
+       [중력을 구현하지 않은 이유] 투척물의 포물선(각도·세기·중력)을 계산하지 않고, 영상에서 잰 "손에서 떠남 → 충돌" 시간(ImpactDelay)을 씀.
+       캐릭터 높이도 물리 없이 Height 스크립트로 근사하고 있어, 투척물에만 물리를 넣으면 두 시간축의 기준이 맞지 않음.
+       지상 투척(대각선 위로 포물선 → 적과 충돌)과 공중 투척(아래로 → 지면 충돌)의 차이는 ImpactDelay 값의 차이로 표현하고,
+       ThrowAngle·ThrowSpeed·CollideType은 원작 구조를 보여 주는 기록용 인자로 남김 -->
+  <Objects>
+    <!-- 일반 섬광류탄: 반지름 75px 원형, 투척 이펙트에 맞춰 전방 150px 오프셋 -->
+    <FlashGrenade>
+      <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="0, 0, 0">
+        <!-- 류탄 폭발 공격력 (0), 섬광 류탄 감전 공격력 (1) -->
+        <BuffFrame SkillKey="801" BuffIndex="0 1" />
+      </AttackFrame>
+    </FlashGrenade>
+
+    <!-- 강화 섬광류탄: 밑변 150, 높이 100 사각 영역에 지속 공격 10타 (1타 = 류탄 공격력의 12%, BuffInfo 801002) -->
+    <FlashGrenade_Enhanced>
+      <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="360" RepeatTick="180" RepeatCount="10" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0">
+        <!-- 강화 류탄 지속 공격력 (2), 섬광 류탄 감전 공격력 (1). 지속 공격 매 틱마다 감전 갱신 (스택 추가) -->
+        <BuffFrame SkillKey="801" BuffIndex="2 1" />
+      </AttackFrame>
+    </FlashGrenade_Enhanced>
+
+    <!-- 일반 빙결류탄 (범위는 섬광과 동일) -->
+    <IceGrenade>
+      <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0">
+        <!-- 류탄 폭발 공격력 (0), 빙결 류탄 빙결 효과 (1) -->
+        <BuffFrame SkillKey="802" BuffIndex="0 1" />
+      </AttackFrame>
+    </IceGrenade>
+
+    <!-- 강화 빙결류탄: 범위는 강화 섬광과 같고 지속 공격 10타 (1타 = 류탄 공격력의 12%, BuffInfo 802002). 지속 시간은 섬광과 다름 (더 짧음)
+         시간 값은 섬광 측정값을 복사해 둔 상태 (빙결 측정 후 수정) -->
+    <IceGrenade_Enhanced>
+      <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="250" RepeatTick="100" RepeatCount="10" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0">
+        <!-- 강화 류탄 지속 공격력 (2), 빙결 류탄 빙결 효과 (1) -->
+        <BuffFrame SkillKey="802" BuffIndex="2 1" />
+      </AttackFrame>
+    </IceGrenade_Enhanced>
+
+    <!-- 파열류탄 (오픈 파이어 VP1 투척 전용, 단독 액션 없음): 반지름 75px 원형 -->
+    <BurstGrenade>
+      <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0">
+        <!-- 파열류탄 폭발 공격력 (0) -->
+        <BuffFrame SkillKey="803" BuffIndex="0" />
+      </AttackFrame>
+    </BurstGrenade>
+
+    <!-- 포톤 스플래쉬 광자류탄 (포토빌라이저 VP2, 오픈 파이어 VP1 투척 전용): 범위는 파열과 같게 둠 (스킬 조회 후 확인) -->
+    <PhotonGrenade>
+      <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0">
+        <!-- 광자류탄 폭발 공격력 (0) -->
+        <BuffFrame SkillKey="804" BuffIndex="0" />
+      </AttackFrame>
+    </PhotonGrenade>
+  </Objects>
+
   <!-- 섬광 지상 -->
-  <!-- EndTime: 최종본 측정 9~10프레임 (2026-11-23) -->
   <Flash_Ground SkillKey="801" CoolTime="3000" Animation="ani_ground_throw" StartTime="0" EndTime="150" ActionSpeedType="CastSpeed" GuardType="None">
     <!-- 류탄 스택 1감소, 강화 카운트 1증가 -->
     <Variable Name="FlashStock" StartTime="0" Value="FlashStock - 1" />
@@ -615,23 +680,14 @@
     <!-- 강화 공격 시, 강화 카운트 초기화 (액션을 나갈 때. 액션 동안은 카운트 유지 → AttackFrame이 강화 여부를 판정) -->
     <Variable Name="FlashCount" StartTime="Escape" Value="0" Condition="FlashCount >= 3" />
 
-    <!-- 일반 류탄 원형 범위 공격 -->
-    <!-- 반지름 75px 원형, 투척 이펙트에 맞춰서 전방 150px 오프셋 적용 -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="FlashCount &lt; 3 || !SkillLearned(808)">
-      <!-- 류탄 폭발 공격력 (0), 섬광 류탄 감전 공격력 (1) -->
-      <BuffFrame SkillKey="801" BuffIndex="0 1" />
-    </AttackFrame>
-
-    <!-- 강화 류탄 사각 범위 공격 -->
-    <!-- 현재 강화 카운트가 3 이상이고 니트로 모터-02X(808)를 배웠으면 강화 AttackFrame 적용 -->
-    <!-- 밑변 150, 높이 100의 사각형 범위에 3초간 0.5초마다 지속 공격 -->
-    <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="" EndTime="3000" RepeatTick="500" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0" Condition="FlashCount >= 3 &amp;&amp; SkillLearned(808)">
-      <!-- 강화 류탄 지속 공격력 (2), 섬광 류탄 감전 공격력 (1) -->
-      <!-- 지속 공격 매 틱마다 감전 갱신하는 점 스펙 (스택 추가) -->
-      <BuffFrame SkillKey="801" BuffIndex="2 1" />  
-    </AttackFrame>
+    <!-- 류탄 투척: 손에서 떠나는 시각(StartTime)에 오브젝트를 던지고, ImpactDelay 뒤 충돌·폭발 (공격은 <Objects>의 오브젝트 정의)
+         지상 투척: 대각선 위로 던져 적과 충돌. 일반·강화는 던지는 순간의 강화 카운트로 결정. StartTime·ImpactDelay는 영상 측정 대기 -->
+    <!-- 일반 류탄 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="FlashGrenade" ThrowAngle="10" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Enemy" ImpactDelay="600" Condition="FlashCount &lt; 3 || !SkillLearned(808)" />
+    <!-- 강화 류탄: 강화 카운트 3 이상이고 니트로 모터-02X(808)를 배웠으면 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="FlashGrenade_Enhanced" ThrowAngle="10" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Enemy" ImpactDelay="600" Condition="FlashCount >= 3 &amp;&amp; SkillLearned(808)" />
     
-    <NormalBranch StartTime="" EndTime="150">
+    <NormalBranch StartTime="30" EndTime="150">
       <GroundBranch_Func />
       <MoveBranch_Func />
       <Branch ActionName="Idle" Condition="ActionEnd()" />
@@ -639,8 +695,7 @@
   </Flash_Ground>
 
   <!-- 섬광 공중 -->
-  <!-- EndTime: 최종본 측정 19프레임, 다음 공중 투척으로는 16프레임(267ms)부터 넘어감 (2026-11-23) -->
-  <Flash_Air SkillKey="801" CoolTime="500" Animation="ani_air_throw" StartTime="0" EndTime="317" ActionSpeedType="CastSpeed" GuardType="None">
+  <Flash_Air SkillKey="801" CoolTime="500" Animation="ani_air_throw" StartTime="0" EndTime="100" ActionSpeedType="CastSpeed" GuardType="None">
     <!-- 니트로 모터 스택 1 감소, 류탄 스택 1감소, 강화 카운트 1증가 -->
     <Variable Name="NitroStock" StartTime="0" Value="NitroStock - 1" />
     <Variable Name="FlashStock" StartTime="0" Value="FlashStock - 1" />
@@ -649,23 +704,15 @@
     <!-- 강화 공격 시, 강화 카운트 초기화 (액션을 나갈 때. 액션 동안은 카운트 유지 → AttackFrame이 강화 여부를 판정) -->
     <Variable Name="FlashCount" StartTime="Escape" Value="0" Condition="FlashCount >= 3" />
 
-    <!-- 일반 류탄 원형 범위 공격 -->
-    <!-- 반지름 75px 원형, 투척 이펙트에 맞춰서 전방 150px 오프셋 적용 -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="FlashCount &lt; 3 || !SkillLearned(808)">
-      <!-- 류탄 폭발 공격력 (0), 섬광 류탄 감전 공격력 (1) -->
-      <BuffFrame SkillKey="801" BuffIndex="0 1" />
-    </AttackFrame>
-
-    <!-- 강화 류탄 사각 범위 공격 -->
-    <!-- 현재 강화 카운트가 3 이상이고 니트로 모터-02X(808)를 배웠으면 강화 AttackFrame 적용 -->
-    <!-- 밑변 150, 높이 100의 사각형 범위에 3초간 0.5초마다 지속 공격 -->
-    <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="" EndTime="3000" RepeatTick="500" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0" Condition="FlashCount >= 3 &amp;&amp; SkillLearned(808)">
-      <!-- 강화 류탄 지속 공격력 (2), 섬광 류탄 감전 공격력 (1) -->
-      <BuffFrame SkillKey="801" BuffIndex="2 1" />
-    </AttackFrame>
+    <!-- 류탄 투척: 손에서 떠나는 시각(StartTime)에 오브젝트를 던지고, ImpactDelay 뒤 충돌·폭발 (공격은 <Objects>의 오브젝트 정의)
+         공중 투척: 대각선 아래로 던져 지면과 충돌. 일반·강화는 던지는 순간의 강화 카운트로 결정. StartTime·ImpactDelay는 영상 측정 대기 -->
+    <!-- 일반 류탄 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="FlashGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="FlashCount &lt; 3 || !SkillLearned(808)" />
+    <!-- 강화 류탄: 강화 카운트 3 이상이고 니트로 모터-02X(808)를 배웠으면 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="FlashGrenade_Enhanced" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="FlashCount >= 3 &amp;&amp; SkillLearned(808)" />
 
     
-    <NormalBranch StartTime="267" EndTime="317">
+    <NormalBranch StartTime="30" EndTime="100">
       <!-- 액션이 이미 브랜치되었다면, 공격을 마치고 나서 강제 착지 -->
       <ForceLanding_Func />
 
@@ -687,22 +734,14 @@
     <!-- 강화 공격 시, 강화 카운트 초기화 (액션을 나갈 때. 액션 동안은 카운트 유지 → AttackFrame이 강화 여부를 판정) -->
     <Variable Name="IceCount" StartTime="Escape" Value="0" Condition="IceCount >= 3" />
 
-    <!-- 일반 류탄 원형 범위 공격 -->
-    <!-- 반지름 75px 원형, 투척 이펙트에 맞춰서 전방 150px 오프셋 적용 -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="IceCount &lt; 3 || !SkillLearned(808)">
-      <!-- 류탄 폭발 공격력 (0), 빙결 류탄 빙결 효과 (1) -->
-      <BuffFrame SkillKey="802" BuffIndex="0 1" />
-    </AttackFrame>
+    <!-- 류탄 투척: 손에서 떠나는 시각(StartTime)에 오브젝트를 던지고, ImpactDelay 뒤 충돌·폭발 (공격은 <Objects>의 오브젝트 정의)
+         지상 투척: 대각선 위로 던져 적과 충돌. 일반·강화는 던지는 순간의 강화 카운트로 결정. StartTime·ImpactDelay는 영상 측정 대기 -->
+    <!-- 일반 류탄 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="IceGrenade" ThrowAngle="45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Enemy" ImpactDelay="600" Condition="IceCount &lt; 3 || !SkillLearned(808)" />
+    <!-- 강화 류탄: 강화 카운트 3 이상이고 니트로 모터-02X(808)를 배웠으면 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="IceGrenade_Enhanced" ThrowAngle="45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Enemy" ImpactDelay="600" Condition="IceCount >= 3 &amp;&amp; SkillLearned(808)" />
 
-    <!-- 강화 류탄 사각 범위 공격 -->
-    <!-- 현재 강화 카운트가 3 이상이고 니트로 모터-02X(808)를 배웠으면 강화 AttackFrame 적용 -->
-    <!-- 밑변 150, 높이 100의 사각형 범위에 3초간 0.5초마다 지속 공격 -->
-    <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="" EndTime="3000" RepeatTick="500" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0" Condition="IceCount >= 3 &amp;&amp; SkillLearned(808)">
-      <!-- 강화 류탄 지속 공격력 (2), 빙결 류탄 빙결 효과 (1) -->
-      <BuffFrame SkillKey="802" BuffIndex="2 1" />
-    </AttackFrame>
-
-    <NormalBranch StartTime="" EndTime="150">
+    <NormalBranch StartTime="30" EndTime="150">
       <GroundBranch_Func />
       <MoveBranch_Func />
       <Branch ActionName="Idle" Condition="ActionEnd()" />
@@ -720,20 +759,12 @@
     <!-- 강화 공격 시, 강화 카운트 초기화 (액션을 나갈 때. 액션 동안은 카운트 유지 → AttackFrame이 강화 여부를 판정) -->
     <Variable Name="IceCount" StartTime="Escape" Value="0" Condition="IceCount >= 3" />
 
-    <!-- 일반 류탄 원형 범위 공격 -->
-    <!-- 반지름 75px 원형, 투척 이펙트에 맞춰서 전방 150px 오프셋 적용 -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="IceCount &lt; 3 || !SkillLearned(808)">
-      <!-- 류탄 폭발 공격력 (0), 빙결 류탄 빙결 효과 (1) -->
-      <BuffFrame SkillKey="802" BuffIndex="0 1" />
-    </AttackFrame>
-
-    <!-- 강화 류탄 사각 범위 공격 -->
-    <!-- 현재 강화 카운트가 3 이상이고 니트로 모터-02X(808)를 배웠으면 강화 AttackFrame 적용 -->
-    <!-- 밑변 150, 높이 100의 사각형 범위에 3초간 0.5초마다 지속 공격 -->
-    <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="" EndTime="3000" RepeatTick="500" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0" Condition="IceCount >= 3 &amp;&amp; SkillLearned(808)">
-      <!-- 강화 류탄 지속 공격력 (2), 빙결 류탄 빙결 효과 (1) -->
-      <BuffFrame SkillKey="802" BuffIndex="2 1" />
-    </AttackFrame>
+    <!-- 류탄 투척: 손에서 떠나는 시각(StartTime)에 오브젝트를 던지고, ImpactDelay 뒤 충돌·폭발 (공격은 <Objects>의 오브젝트 정의)
+         공중 투척: 대각선 아래로 던져 지면과 충돌. 일반·강화는 던지는 순간의 강화 카운트로 결정. StartTime·ImpactDelay는 영상 측정 대기 -->
+    <!-- 일반 류탄 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="IceGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="IceCount &lt; 3 || !SkillLearned(808)" />
+    <!-- 강화 류탄: 강화 카운트 3 이상이고 니트로 모터-02X(808)를 배웠으면 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="IceGrenade_Enhanced" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="IceCount >= 3 &amp;&amp; SkillLearned(808)" />
 
     <NormalBranch StartTime="267" EndTime="317">
       <!-- 액션이 이미 브랜치되었다면, 공격을 마치고 나서 강제 착지 -->
@@ -748,7 +779,7 @@
 
   <!-- 스탠바이 섬광 -->
   <!-- 류탄 스택이 1 이하로 내려가지 않음, 쿨타임 0, 강화 카운트는 정상 증가 -->
-  <StandbyReady_Flash SkillKey="801" CoolTime="0" Animation="ani_air_throw" StartTime="0" EndTime="" ActionSpeedType="CastSpeed" GuardType="None">
+  <StandbyReady_Flash SkillKey="801" CoolTime="0" Animation="ani_air_throw" StartTime="0" EndTime="100" ActionSpeedType="CastSpeed" GuardType="None">
     <!-- 류탄 스택이 2 이상일 때에만 1감소, 강화 카운트 1증가 -->
     <Variable Name="FlashStock" StartTime="0" Value="FlashStock - 1" Condition="FlashStock >= 2"/>
     <Variable Name="FlashCount" StartTime="0" Value="FlashCount + 1" />
@@ -756,20 +787,12 @@
     <!-- 강화 공격 시, 강화 카운트 초기화 (액션을 나갈 때. 액션 동안은 카운트 유지 → AttackFrame이 강화 여부를 판정) -->
     <Variable Name="FlashCount" StartTime="Escape" Value="0" Condition="FlashCount >= 3" />
 
-    <!-- 일반 류탄 원형 범위 공격 -->
-    <!-- 반지름 75px 원형, 투척 이펙트에 맞춰서 전방 150px 오프셋 적용 -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="FlashCount &lt; 3 || !SkillLearned(808)">
-      <!-- 류탄 폭발 공격력 (0), 섬광 류탄 감전 공격력 (1) -->
-      <BuffFrame SkillKey="801" BuffIndex="0 1" />
-    </AttackFrame>
-
-    <!-- 강화 류탄 사각 범위 공격 -->
-    <!-- 현재 강화 카운트가 3 이상이고 니트로 모터-02X(808)를 배웠으면 강화 AttackFrame 적용 -->
-    <!-- 밑변 150, 높이 100의 사각형 범위에 3초간 0.5초마다 지속 공격 -->
-    <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="" EndTime="3000" RepeatTick="500" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0" Condition="FlashCount >= 3 &amp;&amp; SkillLearned(808)">
-      <!-- 강화 류탄 지속 공격력 (2), 섬광 류탄 감전 공격력 (1) -->
-      <BuffFrame SkillKey="801" BuffIndex="2 1" />
-    </AttackFrame>
+    <!-- 류탄 투척: 손에서 떠나는 시각(StartTime)에 오브젝트를 던지고, ImpactDelay 뒤 충돌·폭발 (공격은 <Objects>의 오브젝트 정의)
+         공중 투척: 대각선 아래로 던져 지면과 충돌. 일반·강화는 던지는 순간의 강화 카운트로 결정. StartTime·ImpactDelay는 영상 측정 대기 -->
+    <!-- 일반 류탄 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="FlashGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="FlashCount &lt; 3 || !SkillLearned(808)" />
+    <!-- 강화 류탄: 강화 카운트 3 이상이고 니트로 모터-02X(808)를 배웠으면 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="FlashGrenade_Enhanced" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="FlashCount >= 3 &amp;&amp; SkillLearned(808)" />
     
     <NormalBranch StartTime="" EndTime="ActionEnd()">
       <Branch ActionName="StandbyReady_Hover" Condition="ActionEnd()" />
@@ -778,7 +801,7 @@
 
   <!-- 스탠바이 빙결 -->
   <!-- 류탄 스택이 1 이하로 내려가지 않음, 쿨타임 0, 강화 카운트는 정상 증가 -->
-  <StandbyReady_Ice SkillKey="802" CoolTime="0" Animation="ani_air_throw" StartTime="0" EndTime="" ActionSpeedType="CastSpeed" GuardType="None">
+  <StandbyReady_Ice SkillKey="802" CoolTime="0" Animation="ani_air_throw" StartTime="0" EndTime="317" ActionSpeedType="CastSpeed" GuardType="None">
     <!-- 류탄 스택이 2 이상일 때에만 1감소, 강화 카운트 1증가 -->
     <Variable Name="IceStock" StartTime="0" Value="IceStock - 1" Condition="IceStock >= 2"/>
     <Variable Name="IceCount" StartTime="0" Value="IceCount + 1" />
@@ -786,20 +809,12 @@
     <!-- 강화 공격 시, 강화 카운트 초기화 (액션을 나갈 때. 액션 동안은 카운트 유지 → AttackFrame이 강화 여부를 판정) -->
     <Variable Name="IceCount" StartTime="Escape" Value="0" Condition="IceCount >= 3" />
 
-    <!-- 일반 류탄 원형 범위 공격 -->
-    <!-- 반지름 75px 원형, 투척 이펙트에 맞춰서 전방 150px 오프셋 적용 -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="IceCount &lt; 3 || !SkillLearned(808)">
-      <!-- 류탄 폭발 공격력 (0), 빙결 류탄 빙결 효과 (1) -->
-      <BuffFrame SkillKey="802" BuffIndex="0 1" />
-    </AttackFrame>
-
-    <!-- 강화 류탄 사각 범위 공격 -->
-    <!-- 현재 강화 카운트가 3 이상이고 니트로 모터-02X(808)를 배웠으면 강화 AttackFrame 적용 -->
-    <!-- 밑변 150, 높이 100의 사각형 범위에 3초간 0.5초마다 지속 공격 -->
-    <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="" EndTime="3000" RepeatTick="500" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0" Condition="IceCount >= 3 &amp;&amp; SkillLearned(808)">
-      <!-- 강화 류탄 지속 공격력 (2), 빙결 류탄 빙결 효과 (1) -->
-      <BuffFrame SkillKey="802" BuffIndex="2 1" />
-    </AttackFrame>
+    <!-- 류탄 투척: 손에서 떠나는 시각(StartTime)에 오브젝트를 던지고, ImpactDelay 뒤 충돌·폭발 (공격은 <Objects>의 오브젝트 정의)
+         공중 투척: 대각선 아래로 던져 지면과 충돌. 일반·강화는 던지는 순간의 강화 카운트로 결정. StartTime·ImpactDelay는 영상 측정 대기 -->
+    <!-- 일반 류탄 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="IceGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="IceCount &lt; 3 || !SkillLearned(808)" />
+    <!-- 강화 류탄: 강화 카운트 3 이상이고 니트로 모터-02X(808)를 배웠으면 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="30" Object="IceGrenade_Enhanced" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="IceCount >= 3 &amp;&amp; SkillLearned(808)" />
 
     <NormalBranch StartTime="" EndTime="ActionEnd()">
       <Branch ActionName="StandbyReady_Hover" Condition="ActionEnd()" />
@@ -811,6 +826,8 @@
   <!-- 오픈 파이어 지상 시전 액션: 지상에서 점프해 높이를 올린 뒤 바로 오픈 파이어로 강제 브랜치 -->
   <!-- 공격 없음. 애니는 스탠바이 레디 지상 시전과 같은 점프 애니. 준비 액션이라 쿨타임은 None(오픈 파이어에서 시작) -->
   <OpenFire_Jump SkillKey="805" CoolTime="None" Animation="ani_skill_jump" StartTime="0" EndTime="" ActionSpeedType="None" GuardType="SuperArmor">
+    <!-- 공중으로 -->
+    <Variable Name="InAir" StartTime="0" Value="True" />
     <!-- 상승 (값은 영상 대조 후 조정) -->
     <Variable Name="Height" StartTime="0" EndTime="ActionEnd()" Value="Height + 0.8" />
 
@@ -832,69 +849,43 @@
       <BuffFrame SkillKey="805" BuffIndex="0(200) 0(400) 0(600) 0(800) 0(1000) 0(1200)" />
     </AttackFrame>
 
-    <!-- VP1 채택 시, 류탄 일괄 투척 -->
-    <!-- 현재 류탄 스택 반영, 섬광 및 빙결은 강화 투척도 적용 -->
-    <!-- VP1 추가 투척: 파열 -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="SkillLearned(80501) &amp;&amp; BurstStock >= 1">
-      <BuffFrame SkillKey="803" StartTime="200" BuffIndex="0" />
-      <!-- 1보다 높은 류탄 스택만큼 파열류탄 데미지 추가 적용, 최대 3스택 -->
-      <BuffFrame SkillKey="803" StartTime="200" BuffIndex="0" Condition="BurstStock >= 2" />
-      <BuffFrame SkillKey="803" StartTime="200" BuffIndex="0" Condition="BurstStock >= 3" />
+    <!-- VP1 채택 시, 보유 류탄 일괄 투척: 류탄 스택 수만큼 오브젝트를 던짐 (섬광·빙결은 02X 습득 시 1스택째가 강화 류탄)
+         투척 StartTime·ImpactDelay·ThrowAngle·CollideType은 공중 투척(Flash_Air) 측정값을 받아 채움 (측정 대기)
+         류탄 스택 초기화는 '투척'의 결과로 스택이 소모되는 것이라 각 류탄의 1스택째 투척 줄 안에 둠 (액션을 나갈 때. 그 전까지 다른 투척 줄의 조건이 원래 스택 수를 봄) -->
 
-      <!-- 류탄 스택 0으로 초기화 (액션을 나갈 때. 그 전까지 추가 피해 조건이 원래 스택 수를 봄) -->
+    <!-- VP1 추가 투척: 파열 (스택 1~3개만큼) -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="BurstGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; BurstStock >= 1">
       <Variable Name="BurstStock" StartTime="Escape" Value="0" />
     </AttackFrame>
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="BurstGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; BurstStock >= 2" />
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="BurstGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; BurstStock >= 3" />
 
-    <!-- VP1 추가 투척: 섬광 -->
-    <!-- 1스택에 강화 류탄 적용 (니트로 모터-02X 습득 시) -->
-    <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="0" EndTime="3000" RepeatTick="500" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0" Condition="SkillLearned(80501) &amp;&amp; FlashStock >= 1 &amp;&amp; SkillLearned(808)">
-      <BuffFrame SkillKey="801" StartTime="200" BuffIndex="2 1" />
-
-      <!-- 류탄 스택 0으로 초기화 (액션을 나갈 때) -->
+    <!-- VP1 추가 투척: 섬광 — 1스택째는 02X 습득 시 강화, 미습득 시 일반. 2·3스택째는 일반 -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="FlashGrenade_Enhanced" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; FlashStock >= 1 &amp;&amp; SkillLearned(808)">
       <Variable Name="FlashStock" StartTime="Escape" Value="0" />
     </AttackFrame>
-
-    <!-- 일반 류탄 적용: 02X 습득 시 2스택부터, 미습득 시 1스택부터 -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="SkillLearned(80501) &amp;&amp; (FlashStock >= 2 || (FlashStock >= 1 &amp;&amp; !SkillLearned(808)))">
-      <!-- 02X 미습득이면 1스택째도 일반 류탄 -->
-      <BuffFrame SkillKey="801" StartTime="200" BuffIndex="0 1" Condition="!SkillLearned(808)" />
-      <BuffFrame SkillKey="801" StartTime="200" BuffIndex="0 1" Condition="FlashStock >= 2" />
-      <BuffFrame SkillKey="801" StartTime="200" BuffIndex="0 1" Condition="FlashStock >= 3" />
-
-      <!-- 류탄 스택 0으로 초기화 (02X 미습득이면 위 강화 AttackFrame이 실행되지 않으므로 여기에도 둠, 액션을 나갈 때) -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="FlashGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; FlashStock >= 1 &amp;&amp; !SkillLearned(808)">
       <Variable Name="FlashStock" StartTime="Escape" Value="0" />
     </AttackFrame>
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="FlashGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; FlashStock >= 2" />
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="FlashGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; FlashStock >= 3" />
 
     <!-- VP1 추가 투척: 빙결 (섬광과 같은 구조) -->
-    <!-- 1스택에 강화 류탄 적용 (니트로 모터-02X 습득 시) -->
-    <AttackFrame AttackType="RepeatAttack" TargetType="Enemy" StartTime="0" EndTime="3000" RepeatTick="500" RangeType="Rect" RangeWidth="150" RangeHeight="100" Offset="150, 0, 0" Condition="SkillLearned(80501) &amp;&amp; IceStock >= 1 &amp;&amp; SkillLearned(808)">
-      <BuffFrame SkillKey="802" StartTime="200" BuffIndex="2 1" />
-
-      <!-- 류탄 스택 0으로 초기화 (액션을 나갈 때) -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="IceGrenade_Enhanced" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; IceStock >= 1 &amp;&amp; SkillLearned(808)">
       <Variable Name="IceStock" StartTime="Escape" Value="0" />
     </AttackFrame>
-
-    <!-- 일반 류탄 적용: 02X 습득 시 2스택부터, 미습득 시 1스택부터 -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="SkillLearned(80501) &amp;&amp; (IceStock >= 2 || (IceStock >= 1 &amp;&amp; !SkillLearned(808)))">
-      <!-- 02X 미습득이면 1스택째도 일반 류탄 -->
-      <BuffFrame SkillKey="802" StartTime="200" BuffIndex="0 1" Condition="!SkillLearned(808)" />
-      <BuffFrame SkillKey="802" StartTime="200" BuffIndex="0 1" Condition="IceStock >= 2" />
-      <BuffFrame SkillKey="802" StartTime="200" BuffIndex="0 1" Condition="IceStock >= 3" />
-
-      <!-- 류탄 스택 0으로 초기화 (02X 미습득이면 위 강화 AttackFrame이 실행되지 않으므로 여기에도 둠, 액션을 나갈 때) -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="IceGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; IceStock >= 1 &amp;&amp; !SkillLearned(808)">
       <Variable Name="IceStock" StartTime="Escape" Value="0" />
     </AttackFrame>
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="IceGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; IceStock >= 2" />
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="IceGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; IceStock >= 3" />
 
-    <!-- VP1 추가 투척: 포토빌라이저 (포토빌라이저 VP2 포톤 스플래쉬 습득 시, 파열과 같은 구조. 범위는 스킬 조회 후 확인) -->
-    <AttackFrame AttackType="AttackRange" TargetType="Enemy" StartTime="0" RangeType="Round" AttackRange="75" AttackAngle="360" Offset="150, 0, 0" Condition="SkillLearned(80501) &amp;&amp; SkillLearned(80402) &amp;&amp; PhotonStock >= 1">
-      <BuffFrame SkillKey="804" StartTime="200" BuffIndex="0" />
-      <!-- 1보다 높은 류탄 스택만큼 포토빌라이저 데미지 추가 적용, 최대 3스택 -->
-      <BuffFrame SkillKey="804" StartTime="200" BuffIndex="0" Condition="PhotonStock >= 2" />
-      <BuffFrame SkillKey="804" StartTime="200" BuffIndex="0" Condition="PhotonStock >= 3" />
-
-      <!-- 류탄 스택 0으로 초기화 (액션을 나갈 때. 그 전까지 추가 피해 조건이 원래 스택 수를 봄) -->
+    <!-- VP1 추가 투척: 포토빌라이저 (포토빌라이저 VP2 포톤 스플래쉬 습득 시, 파열과 같은 구조) -->
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="PhotonGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; SkillLearned(80402) &amp;&amp; PhotonStock >= 1">
       <Variable Name="PhotonStock" StartTime="Escape" Value="0" />
     </AttackFrame>
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="PhotonGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; SkillLearned(80402) &amp;&amp; PhotonStock >= 2" />
+    <AttackFrame AttackType="ThrowObject" TargetType="Enemy" StartTime="" Object="PhotonGrenade" ThrowAngle="-45" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="600" Condition="SkillLearned(80501) &amp;&amp; SkillLearned(80402) &amp;&amp; PhotonStock >= 3" />
 
     <!-- VP1: 보유 류탄 스택 0 (AttackFrame 판정 이후 시점) -->
     <!-- 동작 자체는 동일하나, '투척'으로 인해서 '스택 소모' 라는 결과가 나오는 것이기 때문에 류탄 스택을 초기화하는 Line을 각 류탄 투척 Line 안에 종속적으로 존재하게 배치   -->
@@ -919,6 +910,8 @@
 
   <!-- 스탠바이 레디 지상 시전 액션 (점프 애니는 오픈 파이어 지상 시전과 공용) -->
   <StandbyReady_Jump SkillKey="806" CoolTime="getSkillCoolTime(806)" Animation="ani_skill_jump" StartTime="0" EndTime="" ActionSpeedType="None" GuardType="Invincible">
+    <!-- 공중으로 -->
+    <Variable Name="InAir" StartTime="0" Value="True" />
     <!-- 상승 (값은 영상 대조 후 조정) -->
     <Variable Name="Height" StartTime="0" EndTime="ActionEnd()" Value="Height + 0.8" />
 
@@ -1008,7 +1001,7 @@
     </AttackFrame>
 
     <NormalBranch StartTime="" EndTime="ActionEnd()">
-      <Branch ActionName="Down" Condition="ActionEnd() &amp;&amp; Height > 0" />
+      <Branch ActionName="Down" Condition="ActionEnd() &amp;&amp; InAir == True" />
       <Branch ActionName="Idle" Condition="ActionEnd()" />
     </NormalBranch>
   </BusterShot>

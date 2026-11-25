@@ -70,13 +70,20 @@ public sealed record UnknownNode(string Element, AttrList Attrs, SourceRef Src)
 
 // ===================== 최상위 =====================
 
-public sealed record CharacterVariable(string Name, string Value, SourceRef Src);
+/// <summary>캐릭터 변수. Ignore = 계산 제외 (Ignore="True") — 스크립트의 식은 기록으로 남기되 런타임이 계산하지 않음 (Height 등)</summary>
+public sealed record CharacterVariable(string Name, string Value, SourceRef Src, bool Ignore = false);
 
 /// <summary>&lt;Constant Name Value Desc /&gt; — 이름은 대문자_밑줄 (11/19)</summary>
 public sealed record Constant(string Name, string Value, string Desc, SourceRef Src);
 
 /// <summary>최상위 &lt;이름_Func&gt; 정의</summary>
 public sealed record FuncDef(string Name, IReadOnlyList<ScriptNode> Nodes, SourceRef Src);
+
+/// <summary>
+/// 최상위 &lt;Objects&gt; 안의 오브젝트 정의 (투척 류탄 등). AttackType="ThrowObject"인 AttackFrame이 Object 속성으로 가리킴.
+/// 안의 AttackFrame 시간은 충돌(폭발) 순간 = 0 기준, 조건은 던지는 순간에 판정
+/// </summary>
+public sealed record ObjectDef(string Name, AttrList Attrs, SourceRef Src, IReadOnlyList<ScriptNode> Nodes);
 
 /// <summary>액션(State) 하나</summary>
 public sealed record ActionDef(string Name, AttrList Attrs, SourceRef Src,
@@ -95,6 +102,9 @@ public sealed class ActionScriptData
     public List<ActionDef> ActionList { get; } = new();
     public Dictionary<string, FuncDef> Funcs { get; } = new();
     public Dictionary<string, ActionDef> Actions { get; } = new();
+    /// <summary>작성 순서 유지</summary>
+    public List<ObjectDef> ObjectList { get; } = new();
+    public Dictionary<string, ObjectDef> Objects { get; } = new();
 
     public CharacterVariable? FindVariable(string name) => Variables.FirstOrDefault(v => v.Name == name);
     public Constant? FindConstant(string name) => Constants.FirstOrDefault(c => c.Name == name);

@@ -34,7 +34,7 @@ public sealed record LinkChain(BuffFrameNode Frame, IReadOnlyList<AttackFrameNod
 /// </summary>
 public static class DataLink
 {
-    /// <summary>액션 안의 모든 BuffFrame(AttackFrame 안쪽까지)의 링크 체인</summary>
+    /// <summary>액션 안의 모든 BuffFrame(AttackFrame 안쪽까지, 던지는 오브젝트의 정의 안까지)의 링크 체인</summary>
     public static List<LinkChain> ForAction(DataSet set, SegmentDef seg, ActionDef action)
     {
         var skills = new SkillContext(set.SkillInfo, set.Segments, seg);
@@ -49,6 +49,11 @@ public static class DataLink
                     case AttackFrameNode af:
                         parents.Add(af);
                         Walk(af.Children, parents);
+                        // 투척: 오브젝트 정의의 AttackFrame·BuffFrame을 던진 AttackFrame 아래로 이어 붙임
+                        if (af.AttackType == AttackType.ThrowObject
+                            && set.ActionScript?.Objects.GetValueOrDefault(af.Attrs["Object"]?.Trim() ?? "") is { } obj
+                            && parents.Count(p => p.AttackType == AttackType.ThrowObject) == 1) // 오브젝트가 다시 던지는 경우는 한 단계까지만
+                            Walk(obj.Nodes, parents);
                         parents.RemoveAt(parents.Count - 1);
                         break;
                 }

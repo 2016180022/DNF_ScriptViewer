@@ -52,7 +52,8 @@ internal sealed class Sim : IEvalHost
         public SourceRef Src;
     }
 
-    private readonly record struct PendingHit(int Time, int SkillKey, int Index, SourceRef Src);
+    /// <summary>예약된 타격. Via = 오브젝트가 낸 타격이면 그 오브젝트를 던진 줄</summary>
+    private readonly record struct PendingHit(int Time, int SkillKey, int Index, SourceRef Src, SourceRef? Via);
 
     private readonly DataSet _set;
     private readonly ActionScriptData _a;
@@ -64,6 +65,8 @@ internal sealed class Sim : IEvalHost
     private readonly HashSet<string> _warned = new();
     private readonly Dictionary<string, RtValue> _vars = new();
     private readonly Dictionary<string, RtValue> _consts = new();
+    /// <summary>계산 제외 캐릭터 변수(Ignore="True") — Variable 줄을 계산하지 않음</summary>
+    private readonly HashSet<string> _ignoredVars = new();
     private readonly List<Press> _presses = new();
     private readonly Dictionary<int, int> _cool = new();
     private readonly List<ActiveBuff> _activeBuffs = new();
@@ -114,6 +117,7 @@ internal sealed class Sim : IEvalHost
             _vars[sv.Name] = RtValue.ParseLiteral(sv.Value) ?? _vars[sv.Name];
         }
         foreach (var (k, v) in _vars) _r.InitialVars[k] = v;
+        foreach (var cv in _a.Variables.Where(v => v.Ignore)) _ignoredVars.Add(cv.Name);
 
         foreach (var c in _a.Constants)
         {
@@ -134,10 +138,13 @@ internal sealed class Sim : IEvalHost
             _r.Warnings.Warn("RUN004", _seg.Src, $"입력 시퀀스({_seg.Input})가 없어 입력 없이 계산");
             return;
         }
-        // 입력 지연: 녹화의 키 표시 시각 + 영상의 InputDelay에 눌림을 등록 (Hold 구간도 같이 밀림)
-        var delay = _r.InputDelay;
+        // 입력 지연: 녹화의 키 표시 시각 + 영상의 InputDelay에 눌림을 등록 (Hold 구간도 같이 밀림).
+        // 영상 사건(<Event>, 착지 등)은 영상에서 잰 시각 그대로 (지연 없음)
         foreach (var e in input.Inputs.Where(e => e.Time is >= 0).OrderBy(e => e.Time))
+        {
+            var delay = e.IsEvent ? 0 : _r.InputDelay;
             _presses.Add(new Press { E = e, Time = e.Time!.Value + delay, HoldEnd = e.Time!.Value + delay + (e.Hold ?? 0) });
+        }
     }
 
     /// <summary>장전(StockRecharge): 배운 스킬이면 구간 시작부터 상시 적용</summary>
@@ -196,7 +203,7 @@ internal sealed class Sim : IEvalHost
         _t = _duration;
         CloseState();
         foreach (var p in _presses.Where(p => !p.Done))
-            _r.Inputs.Add(new InputUse(p.Time, p.E.Command, InputResult.Unused, null, p.E.Src, null));
+            _r.Inputs.Add(new InputUse(p.Time, p.E.Command, InputResult.Unused, null, p.E.Src, null, p.E.IsEvent));
         _r.Inputs.Sort((x, y) => x.PressTime.CompareTo(y.PressTime));
 
         // Mark 대조: Mark 순서대로, 앞 Mark와 짝지은 상태 다음부터 같은 상태로 처음 "바뀐" 시각
@@ -270,8 +277,8 @@ internal sealed class Sim : IEvalHost
 
         _r.Transitions.Add(new Transition(_t, cur.Name, target.Name, index, br.Condition, br.Src));
 
-        // 선입력: 상태가 바뀌면 쓰지 않은 눌림은 버림
-        foreach (var p in _presses.Where(p => p.Pending))
+        // 선입력: 상태가 바뀌면 쓰지 않은 눌림은 버림. 영상 사건(착지 등)은 쓸 때까지 유지
+        foreach (var p in _presses.Where(p => p.Pending && !p.E.IsEvent))
         {
             p.Pending = false;
             p.Done = true;
@@ -313,6 +320,7 @@ internal sealed class Sim : IEvalHost
 
     private void ApplyVariable(VariableNode v)
     {
+        if (_ignoredVars.Contains(v.Name)) return; // 계산 제외 변수 (Height 등): 식은 기록으로만 남고 계산하지 않음
         if (!Cond(v.Condition)) return;
         if (_consts.ContainsKey(v.Name)) return; // 상수는 바꾸지 않음 (검증기 AS010)
         if (v.Value.Trim().Length == 0)
@@ -332,10 +340,19 @@ internal sealed class Sim : IEvalHost
 
     // ---------- 공격·버프 ----------
 
-    /// <summary>AttackFrame 발동: 그 시점에 범위를 독립적으로 판정 (캐릭터 이동·액션 변경과 무관하게 끝까지 맞음). 안의 AttackFrame도 같음</summary>
-    private void Activate(AttackFrameNode af, int at)
+    /// <summary>
+    /// AttackFrame 발동: 그 시점에 범위를 독립적으로 판정 (캐릭터 이동·액션 변경과 무관하게 끝까지 맞음). 안의 AttackFrame도 같음.
+    /// via = 오브젝트의 AttackFrame이면 그 오브젝트를 던진 줄
+    /// </summary>
+    private void Activate(AttackFrameNode af, int at, SourceRef? via = null)
     {
         if (!Cond(af.Condition)) return;
+        if (af.AttackType == AttackType.ThrowObject)
+        {
+            _activated.Add(af); // 투척 줄 안의 Escape Variable(스택 초기화 등)은 액션을 나갈 때 실행
+            Throw(af, at);
+            return;
+        }
         _activated.Add(af);
         foreach (var child in af.Children)
         {
@@ -347,20 +364,20 @@ internal sealed class Sim : IEvalHost
                     var off = bf.Attrs.Has("StartTime") ? Time(bf.StartTime, bf.Src, "BuffFrame StartTime", 0) : 0;
                     if (af.AttackType == AttackType.RepeatAttack)
                     {
-                        // 지속 공격: 시작 후 RepeatTick마다, EndTime까지 (Ex. 3000/500 → 500·1000·…·3000ms에 6번)
-                        var end = Time(af.EndTime, af.Src, "RepeatAttack EndTime", 0);
-                        if (!int.TryParse(af.Attrs["RepeatTick"], out var tick) || tick <= 0)
+                        // 지속 공격: StartTime에 첫 타, RepeatTick마다 RepeatCount번 (Ex. 160 × 10 → StartTime, +160, …, +1440ms에 10번)
+                        if (!int.TryParse(af.Attrs["RepeatTick"], out var tick) || tick <= 0
+                            || !int.TryParse(af.Attrs["RepeatCount"], out var count) || count <= 0)
                         {
-                            WarnOnce("RUN003", $"tick:{af.Src}", af.Src, "RepeatAttack의 RepeatTick이 0보다 큰 정수가 아니라 타격하지 않음");
+                            WarnOnce("RUN003", $"tick:{af.Src}", af.Src, "RepeatAttack의 RepeatTick·RepeatCount가 0보다 큰 정수가 아니라 타격하지 않음");
                             break;
                         }
-                        for (var k = tick; k <= end; k += tick) ScheduleBuffFrame(bf, at + off + k);
+                        for (var k = 0; k < count; k++) ScheduleBuffFrame(bf, at + off + k * tick, via);
                     }
-                    else ScheduleBuffFrame(bf, at + off);
+                    else ScheduleBuffFrame(bf, at + off, via);
                     break;
                 }
                 case AttackFrameNode nested:
-                    Activate(nested, at + Time(nested.StartTime, nested.Src, "AttackFrame StartTime", 0));
+                    Activate(nested, at + Time(nested.StartTime, nested.Src, "AttackFrame StartTime", 0), via);
                     break;
                 case VariableNode { StartTime.Kind: not TimeKind.Escape } v:
                     WarnOnce("RUN003", $"afvar:{v.Src}", v.Src, "AttackFrame 안의 Variable은 Escape만 계산함");
@@ -369,12 +386,27 @@ internal sealed class Sim : IEvalHost
         }
     }
 
-    private void ScheduleBuffFrame(BuffFrameNode bf, int at)
+    /// <summary>
+    /// 오브젝트 투척 (AttackType="ThrowObject"): ImpactDelay(던진 순간 → 충돌, 영상 측정값) 뒤에 오브젝트의 AttackFrame을 실행.
+    /// 중력·탄도는 계산하지 않음 (ThrowAngle·ThrowSpeed·CollideType은 기록용). 오브젝트 안의 시간은 충돌 순간 기준이고,
+    /// 조건(일반·강화 등)은 지금(던지는 순간)의 값으로 판정 — 던진 뒤 액션을 나가며 바뀌는 값의 영향을 받지 않음
+    /// </summary>
+    private void Throw(AttackFrameNode af, int at)
+    {
+        var name = af.Attrs["Object"]?.Trim() ?? "";
+        if (!_a.Objects.TryGetValue(name, out var obj)) return; // 검증기 AS021
+        var impact = at + Math.Max(0, Time(TimeValue.Parse(af.Attrs["ImpactDelay"]), af.Src, "ImpactDelay", 0));
+        _r.Objects.Add(new ObjectSpan(obj.Name, at, impact, af.Src));
+        foreach (var child in obj.Nodes.OfType<AttackFrameNode>())
+            Activate(child, impact + Time(child.StartTime, child.Src, "AttackFrame StartTime", 0), af.Src);
+    }
+
+    private void ScheduleBuffFrame(BuffFrameNode bf, int at, SourceRef? via = null)
     {
         if (bf.SkillKey is not int k) return; // 검증기 LNK001
         foreach (var e in bf.BuffIndex)
         {
-            var hit = new PendingHit(at + e.DelayMs, k, e.Index, bf.Src);
+            var hit = new PendingHit(at + e.DelayMs, k, e.Index, bf.Src, via);
             if (hit.Time <= _t) Fire(hit);
             else _pending.Add(hit);
         }
@@ -402,14 +434,14 @@ internal sealed class Sim : IEvalHost
         {
             case BuffType.Attack:
                 _r.Hits.Add(new HitRecord(_t, h.SkillKey, key, buff.Name,
-                    EvalData(buff.Params.ElementAtOrDefault(0), buff.Src, $"버프 {key} Param01"), Multiplier(buff), h.Src));
+                    EvalData(buff.Params.ElementAtOrDefault(0), buff.Src, $"버프 {key} Param01"), Multiplier(buff), h.Src, h.Via));
                 break;
             case BuffType.Debuff:
                 // 상태 이상: 허수아비에 걸림 (피해 계산에는 쓰지 않음)
-                ApplyBuff(buff, BuffTarget.Enemy, h.Src);
+                ApplyBuff(buff, BuffTarget.Enemy, h.Src, h.Via);
                 break;
             case BuffType.Buff:
-                ApplyBuff(buff, BuffTarget.Player, h.Src);
+                ApplyBuff(buff, BuffTarget.Player, h.Src, h.Via);
                 break;
             default:
                 WarnOnce("RUN003", $"bufftype:{key}", h.Src, $"버프 {key} {buff.Name}({buff.BuffTypeRaw})는 BuffFrame으로 거는 종류가 아님");
@@ -435,7 +467,7 @@ internal sealed class Sim : IEvalHost
     /// Stack = 레벨 +1(MaxBuffLevel까지)·지속 시간 갱신, 최대면 레벨 유지·지속 시간만 갱신.
     /// 레벨이 바뀌면 지금 줄을 이 시각에 끝내고 새 레벨 줄을 이어 붙임 (타임라인에서 레벨 변화가 보이게)
     /// </summary>
-    private void ApplyBuff(BuffDef b, BuffTarget target, SourceRef src)
+    private void ApplyBuff(BuffDef b, BuffTarget target, SourceRef src, SourceRef? via = null)
     {
         var end = RemainEnd(b);
         var level = 1;
@@ -474,7 +506,7 @@ internal sealed class Sim : IEvalHost
                     break;
             }
         }
-        _r.Buffs.Add(new BuffSpan(b.Key, b.Name, target, _t, end, src, level));
+        _r.Buffs.Add(new BuffSpan(b.Key, b.Name, target, _t, end, src, level, via));
         _activeBuffs.Add(new ActiveBuff { Def = b, Target = target, End = end, Level = level, SpanIndex = _r.Buffs.Count - 1 });
     }
 
@@ -543,7 +575,7 @@ internal sealed class Sim : IEvalHost
             if (p is null) continue;
             p.Pending = false;
             p.Done = true;
-            _r.Inputs.Add(new InputUse(p.Time, cmd, InputResult.Used, _t, p.E.Src, br.Src));
+            _r.Inputs.Add(new InputUse(p.Time, cmd, InputResult.Used, _t, p.E.Src, br.Src, p.E.IsEvent));
         }
     }
 

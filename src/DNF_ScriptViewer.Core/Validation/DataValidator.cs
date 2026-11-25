@@ -110,6 +110,60 @@ public static partial class DataValidator
             foreach (var f in a.FuncList)
                 if (!referenced.Contains(f.Name))
                     _d.Info("AS017", f.Src, $"Func {f.Name}는 어디에서도 참조하지 않음");
+
+            // 오브젝트: 안에는 AttackFrame만 (시간은 충돌 순간 기준)
+            foreach (var obj in a.ObjectList)
+            {
+                var where = $"오브젝트 {obj.Name}";
+                CheckAttrs(obj.Attrs, obj.Src, where);
+                foreach (var n in obj.Nodes.Where(n => n is not AttackFrameNode))
+                    _d.Warn("AS002", n.Src, $"{where}: <{n.Element}>는 계산하지 않음 (오브젝트 안에는 AttackFrame만)");
+                CheckNodes(a, obj.Nodes.OfType<AttackFrameNode>().ToList(), where, referenced, block: null);
+                if (!_thrownObjects.Contains(obj.Name))
+                    _d.Info("AS022", obj.Src, $"{where}는 어디에서도 던지지 않음");
+            }
+        }
+
+        private readonly HashSet<string> _thrownObjects = new();
+
+        /// <summary>
+        /// ThrowObject: Object가 Objects에 있는지, ImpactDelay 형식(빈칸은 측정 대기), 기록용 인자
+        /// (ThrowAngle = 보는 방향 가로 0° 기준 위 + 아래 − 의 숫자, ThrowSpeed = 숫자 또는 상수, CollideType = Enemy·Ground)
+        /// </summary>
+        private void CheckThrow(ActionScriptData a, AttackFrameNode af, string where)
+        {
+            var name = af.Attrs["Object"]?.Trim() ?? "";
+            _thrownObjects.Add(name);
+            if (!a.Objects.ContainsKey(name))
+                _d.Warn("AS021", af.Src, $"{where}: 던지는 오브젝트 \"{name}\"가 <Objects>에 없음");
+            if (!af.Attrs.Has("ImpactDelay"))
+                _d.Pending("AS014", af.Src, $"{where}: ImpactDelay 없음 (던진 순간 → 충돌 시간, 영상 측정값)");
+            else
+                CheckTime(TimeValue.Parse(af.Attrs["ImpactDelay"]), af.Src, where, "ImpactDelay");
+            if (af.Attrs["ThrowAngle"] is { Length: > 0 } angle
+                && !double.TryParse(angle, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                _d.Warn("AS013", af.Src, $"{where}: ThrowAngle=\"{angle}\"는 숫자(도)가 아님");
+            if (af.Attrs["ThrowSpeed"] is { Length: > 0 } speed
+                && !double.TryParse(speed, NumberStyles.Float, CultureInfo.InvariantCulture, out _) && !_constants.Contains(speed.Trim()))
+                _d.Warn("AS013", af.Src, $"{where}: ThrowSpeed=\"{speed}\"는 숫자나 상수 이름이 아님");
+            if (af.Attrs["CollideType"] is { Length: > 0 } collide && collide is not ("Enemy" or "Ground"))
+                _d.Warn("AS013", af.Src, $"{where}: CollideType=\"{collide}\"는 Enemy·Ground가 아님");
+            foreach (var c in af.Children.Where(c => c is not VariableNode { StartTime.Kind: TimeKind.Escape }))
+                _d.Warn("AS002", c.Src, $"{where}: ThrowObject 안에는 StartTime=\"Escape\"인 Variable만 둘 수 있음 (공격은 오브젝트 정의에)");
+        }
+
+        /// <summary>RepeatAttack: StartTime에 첫 타, RepeatTick마다 RepeatCount번 (둘 다 0보다 큰 정수). EndTime은 쓰지 않음 (RepeatCount로 계산)</summary>
+        private void CheckRepeat(AttackFrameNode af, string where)
+        {
+            foreach (var name in new[] { "RepeatTick", "RepeatCount" })
+            {
+                var raw = af.Attrs[name];
+                if (raw is null) _d.Pending("AS014", af.Src, $"{where}: RepeatAttack에 {name} 없음");
+                else if (raw.Trim().Length > 0 && !(int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) && v > 0))
+                    _d.Warn("AS013", af.Src, $"{where}: {name}=\"{raw}\"는 0보다 큰 정수가 아님");
+            }
+            if (af.Attrs.Has("EndTime"))
+                _d.Warn("AS023", af.Src, $"{where}: RepeatAttack은 EndTime을 쓰지 않음 — StartTime·RepeatTick·RepeatCount로 계산 (EndTime 삭제)");
         }
 
         private void CheckCoolTime(ActionDef act, string where)
@@ -154,7 +208,9 @@ public static partial class DataValidator
 
                     case AttackFrameNode af:
                         if (af.AttackType == AttackType.Unknown)
-                            _d.Warn("AS013", af.Src, $"{where}: AttackType=\"{af.Attrs["AttackType"]}\"는 AttackArrow·AttackRange·RepeatAttack이 아님");
+                            _d.Warn("AS013", af.Src, $"{where}: AttackType=\"{af.Attrs["AttackType"]}\"는 AttackArrow·AttackRange·RepeatAttack·ThrowObject가 아님");
+                        if (af.AttackType == AttackType.ThrowObject) CheckThrow(a, af, where);
+                        if (af.AttackType == AttackType.RepeatAttack) CheckRepeat(af, where);
                         if (af.RangeType == RangeType.Unknown)
                             _d.Warn("AS013", af.Src, $"{where}: RangeType=\"{af.Attrs["RangeType"]}\"는 Round·Rect가 아님");
                         CheckTime(af.StartTime, af.Src, where, "StartTime");
@@ -214,7 +270,9 @@ public static partial class DataValidator
             if (unimplRaw is not null && unimplRaw is not ("True" or "False"))
                 _d.Warn("AS013", br.Src, $"{where}: ActionIgnore=\"{unimplRaw}\"는 True·False가 아님");
 
-            if (br.Condition.Trim().Length > 0) CheckExpr(br.Condition, br.Src, $"{where} {br.ActionName} Condition", Scope.Script);
+            if (br.Condition.Trim().Length == 0) return;
+            CheckExpr(br.Condition, br.Src, $"{where} {br.ActionName} Condition", Scope.Script);
+            CheckIgnoredUse(br.Condition, br.Src, $"{where} {br.ActionName}");
         }
 
         /// <summary>
@@ -501,7 +559,18 @@ public static partial class DataValidator
             foreach (var i in seq.Inputs)
             {
                 var where = $"입력 시퀀스 {seq.Name}";
-                if (!KnownNames.IsInputCommand(i.Command))
+                if (i.IsEvent)
+                {
+                    // 영상 사건(<Event Time Name>): 입력 지연 없이 영상 시각. 키 입력과 시각 순서를 따로 봄
+                    if (!KnownNames.Events.Contains(i.Command))
+                        _d.Warn("INP001", i.Src, $"{where}: 알 수 없는 Event Name \"{i.Command}\" ({string.Join("·", KnownNames.Events)})");
+                    if (i.Time is null) _d.Pending("INP002", i.Src, $"{where}: Event {i.Command} Time 비어 있음");
+                    else if (i.Time < 0) _d.Warn("INP002", i.Src, $"{where}: Event {i.Command} Time {i.Time}가 음수");
+                    continue;
+                }
+                if (KnownNames.Events.Contains(i.Command))
+                    _d.Warn("INP001", i.Src, $"{where}: {i.Command}는 키 입력이 아니라 영상 사건 — <Event Time Name=\"{i.Command}\" />로");
+                else if (!KnownNames.IsInputCommand(i.Command))
                     _d.Warn("INP001", i.Src, $"{where}: 알 수 없는 Command \"{i.Command}\" (Jump·Attack·Move·Dash·NitroDown·Skill_{{스킬 키}})");
                 else if (KnownNames.SkillCommandKey(i.Command) is int sk && HasSkillInfo && Skill(sk) is null)
                     _d.Warn("INP001", i.Src, $"{where}: {i.Command}의 스킬 {sk}가 SkillInfo에 없음");
@@ -539,7 +608,18 @@ public static partial class DataValidator
 
         private void CheckCondition(string? condition, SourceRef src, string where)
         {
-            if (!string.IsNullOrWhiteSpace(condition)) CheckExpr(condition, src, $"{where} Condition", Scope.Script);
+            if (string.IsNullOrWhiteSpace(condition)) return;
+            CheckExpr(condition, src, $"{where} Condition", Scope.Script);
+            CheckIgnoredUse(condition, src, where);
+        }
+
+        /// <summary>계산 제외 변수(Ignore="True", Height 등)는 계산하지 않으므로 조건에 쓰면 항상 시작값으로 판정됨 → 경고</summary>
+        private void CheckIgnoredUse(string condition, SourceRef src, string where)
+        {
+            if (_set.ActionScript is not { } a || !ExprParser.TryParse(condition, out var expr, out _) || expr is null) return;
+            foreach (var id in ExprWalker.All(expr).OfType<IdentExpr>().Select(i => i.Name).Distinct())
+                if (a.FindVariable(id) is { Ignore: true })
+                    _d.Warn("AS024", src, $"{where}: 조건에 계산 제외 변수(Ignore) {id}를 씀 (계산하지 않아 항상 시작값) — 착지는 Land 사건, 공중 여부는 InAir 등으로");
         }
 
         /// <summary>식 문법 + 이름 + 함수 인자 + 데이터 링크(CheckBuff·SkillLearned·getSkillValue 등)</summary>
@@ -570,7 +650,7 @@ public static partial class DataValidator
             if (scope == Scope.Script)
             {
                 if (_variables.Contains(name) || _constants.Contains(name)) return;
-                if (KnownNames.InputCommands.Contains(name)) return;
+                if (KnownNames.InputCommands.Contains(name) || KnownNames.Events.Contains(name)) return;
                 if (KnownNames.SkillCommandKey(name) is int sk)
                 {
                     if (HasSkillInfo && Skill(sk) is null)

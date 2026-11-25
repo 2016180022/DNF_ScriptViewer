@@ -143,8 +143,9 @@
     <Mark Time="1900" State="OpenFire" />
     <Mark Time="2616" State="Flash_Air" />
     <Mark Time="3133" State="Ice_Air" />
-    <!-- Down은 폭발 이펙트에 가려 측정 못 함 -->
-    <Mark Time="3916" State="Landing" />     <!-- (가려짐) -->
+    <Mark Time="3417"  State="Down" />
+    <Mark Time="3917" State="Landing" />
+    <Mark Time="4033" State="Crouch" />
     <Mark Time="4150" State="Idle" />
   </Segment>
 
@@ -159,16 +160,18 @@
       <Variable Name="IceStock" Value="3" />
       <Variable Name="BurstStock" Value="3" />
       <Variable Name="PhotonStock" Value="3" />
-      <Variable Name="FlashCount" Value="2" />   <!-- 연계 4에서 2번씩 (오픈 파이어는 카운트 영향 없음) → 이 구간 첫 섬광·빙결이 강화 -->
-      <Variable Name="IceCount" Value="2" />
+      <Variable Name="FlashCount" Value="0" />
+      <Variable Name="IceCount" Value="0" />
     </Start>
     <Mark Time="0"    State="Idle" />
     <Mark Time="516"  State="Jump" />
-    <Mark Time="1150" State="Flash_Air" />   <!-- (가려짐) 아이템 발동 섬광 -->
+    <Mark Time="1150" State="Flash_Air" />
     <Mark Time="1500" State="Ice_Air" />
     <Mark Time="2066" State="OpenFire" />
-    <!-- Down·Landing은 오픈 파이어 일괄 투척 폭발에 가려 측정 못 함 -->
-    <Mark Time="3400" State="Idle" />        <!-- (가려짐) -->
+    <Mark Time="2451"  State="Down" />
+    <Mark Time="3000" State="Landing" />
+    <Mark Time="3117" State="Crouch" />
+    <Mark Time="3200" State="Idle" />
   </Segment>
 
   <!-- 연계 6: 점프 → 스탠바이 레디 시전 → 빙결 키 꾹 누르기로 연속 투척 → 지속 시간 종료 시 피니시 → 착지 (최종본: 빙결만) -->
@@ -186,10 +189,13 @@
     <Mark Time="0"    State="Idle" />
     <Mark Time="533"  State="Jump" />
     <Mark Time="1216" State="StandbyReady_Cast" />
-    <Mark Time="1516" State="StandbyReady_Hover" />    <!-- (가려짐) 시전 이펙트 -->
-    <!-- 체공 ↔ 빙결 투척 왕복(약 20프레임 간격)은 이펙트에 가려 Mark로 적지 않음 -->
-    <Mark Time="4183" State="StandbyReady_Finish" />
-    <Mark Time="5316" State="Idle" />   <!-- (가려짐) 하강·착지는 빙결 폭발 이펙트에 가려 측정 못 함 -->
+    <Mark Time="1633" State="StandbyReady_Hover" />
+    <Mark Time="1767" State="StandbyReady_Ice" />
+    <Mark Time="3783" State="StandbyReady_Finish" />
+    <Mark Time="3917"  State="Down" />
+    <Mark Time="4417" State="Landing" />
+    <Mark Time="4533" State="Crouch" />
+    <Mark Time="4633" State="Idle" />
   </Segment>
 
 </Segments>

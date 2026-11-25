@@ -7,7 +7,8 @@ public enum GuardType { Unset, Unknown, None, Invincible, SuperArmor }
 /// <summary>작성만 하고 계산하지 않음 — 런타임은 항상 None으로 취급</summary>
 public enum ActionSpeedType { Unset, Unknown, None, CastSpeed, AttackSpeed }
 
-public enum AttackType { Unset, Unknown, AttackArrow, AttackRange, RepeatAttack }
+/// <summary>ThrowObject = 오브젝트 투척 (ImpactDelay 뒤에 오브젝트의 AttackFrame 실행)</summary>
+public enum AttackType { Unset, Unknown, AttackArrow, AttackRange, RepeatAttack, ThrowObject }
 
 public enum RangeType { Unset, Unknown, Round, Rect }
 

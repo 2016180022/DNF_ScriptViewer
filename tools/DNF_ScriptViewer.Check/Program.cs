@@ -160,6 +160,13 @@ static void PrintRun(SegmentDef seg, SegmentResult r, InputSequence? input, bool
             Console.WriteLine($"  {(b.Target == BuffTarget.Player ? "플레이어" : "허수아비")}  {b.BuffKey} {b.Name}{(b.Level > 1 ? $" Lv.{b.Level}" : "")}  {b.Start} ~ {(b.End?.ToString() ?? "끝까지")}ms");
     }
 
+    if (r.Objects.Count > 0)
+    {
+        Console.WriteLine($"\n== 오브젝트 {r.Objects.Count}개 ==");
+        foreach (var o in r.Objects)
+            Console.WriteLine($"  {o.Object}  투척 {o.Start}ms → 충돌 {o.Impact}ms ({o.Impact - o.Start}ms)  {o.Src}");
+    }
+
     Console.WriteLine($"\n== 입력 {r.Inputs.Count}개 ==");
     foreach (var i in r.Inputs)
     {

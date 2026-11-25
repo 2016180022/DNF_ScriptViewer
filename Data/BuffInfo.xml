@@ -65,17 +65,18 @@
   <Buff BuffKey="801001" BuffName="섬광류탄 폭발" BuffType="Attack" BuffGroup="1, 27, 10025" SkillKey="801" Remain="" StackType="None"
         Desc="폭발 공격력 {Param01}%"
         Param01="getSkillValue(801, 2)" />
-  <!-- 강화 류탄: 니트로 모터-02X Value3 = "류탄 공격력의 120%"를 지속 공격 6틱(3초/0.5초)에 나눠 적용 (사용자 확인) -->
+  <!-- 강화 류탄: 니트로 모터-02X Value3 = "류탄 공격력의 120%"를 지속 공격 10타에 나눠 적용 — 1타 = 류탄 공격력의 12%
+       (2026-11-25 영상 대조로 수정, 이전 6틱. 섬광·빙결 같음, 지속 시간만 다름 — 시간은 ActionScript 오브젝트의 RepeatAttack) -->
   <Buff BuffKey="801002" BuffName="강화 섬광류탄 지속 공격" BuffType="Attack" BuffGroup="1, 27, 10025" SkillKey="801" Remain="" StackType="None"
-        Desc="틱당 공격력 {Param01}% (류탄 공격력의 120%를 6틱에 분할)"
-        Param01="getSkillValue(801, 2) * getSkillValue(808, 3) / 100 / 6" />
+        Desc="1타 공격력 {Param01}% (류탄 공격력의 120%를 10타에 분할)"
+        Param01="getSkillValue(801, 2) * getSkillValue(808, 3) / 100 / 10" />
 
   <Buff BuffKey="802001" BuffName="빙결류탄 폭발" BuffType="Attack" BuffGroup="1, 27, 10030" SkillKey="802" Remain="" StackType="None"
         Desc="폭발 공격력 {Param01}%"
         Param01="getSkillValue(802, 2)" />
   <Buff BuffKey="802002" BuffName="강화 빙결류탄 지속 공격" BuffType="Attack" BuffGroup="1, 27, 10030" SkillKey="802" Remain="" StackType="None"
-        Desc="틱당 공격력 {Param01}% (류탄 공격력의 120%를 6틱에 분할)"
-        Param01="getSkillValue(802, 2) * getSkillValue(808, 3) / 100 / 6" />
+        Desc="1타 공격력 {Param01}% (류탄 공격력의 120%를 10타에 분할)"
+        Param01="getSkillValue(802, 2) * getSkillValue(808, 3) / 100 / 10" />
 
   <!-- 류탄 장전: 장전 시간 = 스킬 쿨타임(SkillInfo CoolTime), 최대 장전수 = Value1 -->
   <Buff BuffKey="801003" BuffName="섬광류탄 장전" BuffType="StockRecharge" BuffGroup="" SkillKey="801" Remain="" StackType="None"

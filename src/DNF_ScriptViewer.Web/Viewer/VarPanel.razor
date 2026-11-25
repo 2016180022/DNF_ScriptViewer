@@ -27,11 +27,13 @@
     [Parameter, EditorRequired] public SegmentResult Result { get; set; } = default!;
     [Parameter] public int Time { get; set; }
 
-    // 순서: ActionScript에 선언한 순서 → 그 밖에 결과에만 있는 변수
+    // 순서: ActionScript에 선언한 순서 → 그 밖에 결과에만 있는 변수. 계산 제외 변수(Ignore="True", Height 등)는 계산하지 않으므로 표시하지 않음
     private IEnumerable<string> Names()
     {
-        var declared = Set.ActionScript?.Variables.Select(v => v.Name) ?? Enumerable.Empty<string>();
-        return declared.Concat(Result.InitialVars.Keys).Concat(Result.Vars.Select(v => v.Name)).Distinct();
+        var vars = Set.ActionScript?.Variables ?? new List<DNF_ScriptViewer.Core.Model.CharacterVariable>();
+        var ignored = vars.Where(v => v.Ignore).Select(v => v.Name).ToHashSet();
+        return vars.Select(v => v.Name).Concat(Result.InitialVars.Keys).Concat(Result.Vars.Select(v => v.Name))
+            .Distinct().Where(n => !ignored.Contains(n));
     }
 
     // 변수마다 시각 t 이전(포함)의 마지막 변화 시각

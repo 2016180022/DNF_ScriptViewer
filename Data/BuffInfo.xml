@@ -13,6 +13,7 @@
   BuffType : Attack(공격 피해) | Debuff(상태 이상) | Buff(지속 버프, CheckBuff로 확인) | BuffEdit(다른 버프의 공격력 변경) | StockRecharge(류탄 장전, 상시 적용)
   BuffGroup : 버프 종류 FLAG 목록 (", " 구분). 버프를 걸 때 같은 대상에 그룹이 겹치는 버프가 있으면 StackType으로 적용 방식을 정함
   SkillKey : 수치를 가져오는 스킬 (공용 상태 이상은 비움)
+  Condition : 버프가 적용되는 조건 (데이터 함수만 쓰는 식, Ex. SkillLearned(80402)). 비어 있으면 항상 적용
   Remain : 지속 시간 (ms, 식 가능). 비어 있으면 즉시 적용(공격) 또는 무제한(패시브)
   StackType : None(검사 없이 바로 적용)
             | Refresh(같은 그룹이 걸려 있으면 적용하지 않음)
@@ -92,10 +93,15 @@
         Desc="{Param03}ms마다 1발 장전, 최대 {Param02}발"
         Param01="BurstStock" Param02="getSkillValue(803, 1)" Param03="getSkillCoolTime(803)" />
 
-  <!-- 오픈 파이어 VP1 투척 전용 (포토빌라이저 VP2 포톤 스플래쉬). 1회 공격력 = 기본 총 공격력(Value1 × Value2)의 34% -->
+  <!-- 오픈 파이어 VP1 투척 전용 (포토빌라이저 VP2 포톤 스플래쉬). 1회 공격력 = SkillInfo V2 Value1(1회 값) × Value2(히트 수 1)
+       (VP0이면 Base의 총 공격력 Value1 × 8이 되지만, 이 버프는 VP2에서만 쓰임) -->
   <Buff BuffKey="804001" BuffName="포톤 스플래쉬 광자류탄 폭발" BuffType="Attack" BuffGroup="1, 27, 10080" SkillKey="804" Remain="" StackType="None"
         Desc="1회 공격력 {Param01}%"
-        Param01="getSkillValue(804, 1) * getSkillValue(804, 2) * 0.34" />
+        Param01="getSkillValue(804, 1) * getSkillValue(804, 2)" />
+  <!-- 포톤 스플래쉬 장전 (VP2일 때만): 최대 장전수 = V2 Value4, 장전 시간 = V2 CoolTime(1회 충전 쿨타임) -->
+  <Buff BuffKey="804002" BuffName="포톤 스플래쉬 장전" BuffType="StockRecharge" BuffGroup="" SkillKey="804" Condition="SkillLearned(80402)" Remain="" StackType="None"
+        Desc="{Param03}ms마다 1발 장전, 최대 {Param02}발"
+        Param01="PhotonStock" Param02="getSkillValue(804, 4)" Param03="getSkillCoolTime(804)" />
 
   <!-- ===================== 오픈 파이어 ===================== -->
 

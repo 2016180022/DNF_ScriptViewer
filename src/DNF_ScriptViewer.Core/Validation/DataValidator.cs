@@ -291,11 +291,32 @@ public static partial class DataValidator
 
         public void CheckSkillInfo(SkillInfoData s)
         {
-            if (!HasBuffInfo) return;
             foreach (var skill in s.SkillList)
+            {
+                CheckVariants(skill);
+                if (!HasBuffInfo) continue;
                 foreach (var key in skill.BuffKeys)
                     if (Buff(key) is null)
                         _d.Warn("LNK004", skill.Src, $"스킬 {skill.Key} {skill.Name}: BuffKey {key}가 BuffInfo에 없음");
+            }
+        }
+
+        /// <summary>LevelInfo Variant: Base 1개 필수, 그 밖은 V{n}(그 스킬의 Evolution Type n)만, 중복 없음</summary>
+        private void CheckVariants(SkillDef skill)
+        {
+            var where = $"스킬 {skill.Key} {skill.Name}";
+            if (skill.LevelInfos.Count(l => l.Variant == "Base") != 1)
+                _d.Warn("SI003", skill.Src, $"{where}: Variant=\"Base\"인 LevelInfo가 1개가 아님 ({skill.LevelInfos.Count(l => l.Variant == "Base")}개)");
+            foreach (var g in skill.LevelInfos.GroupBy(l => l.Variant).Where(g => g.Key != "Base"))
+            {
+                var li = g.First();
+                if (g.Count() > 1)
+                    _d.Warn("SI003", li.Src, $"{where}: Variant=\"{g.Key}\"인 LevelInfo가 {g.Count()}개");
+                if (!(g.Key.Length > 1 && g.Key[0] == 'V'
+                      && int.TryParse(g.Key.AsSpan(1), NumberStyles.Integer, CultureInfo.InvariantCulture, out var vp)
+                      && skill.Evolutions.Any(e => e.Type == vp)))
+                    _d.Warn("SI003", li.Src, $"{where}: Variant=\"{g.Key}\"는 Base 또는 이 스킬의 VP(V{string.Join("·V", skill.Evolutions.Select(e => e.Type))})가 아님");
+            }
         }
 
         public void CheckBuffInfo(BuffInfoData b)
@@ -317,6 +338,7 @@ public static partial class DataValidator
 
                 CheckTempToken(buff.Remain, buff.Src, where);
                 if (buff.Remain.Trim().Length > 0) CheckExpr(buff.Remain, buff.Src, $"{where} Remain", Scope.Data);
+                if (buff.Condition.Trim().Length > 0) CheckExpr(buff.Condition, buff.Src, $"{where} Condition", Scope.Data);
 
                 for (var i = 0; i < buff.Params.Count; i++)
                 {
@@ -624,7 +646,13 @@ public static partial class DataValidator
                     var skill = Skill(key);
                     if (skill is null) _d.Warn("LNK007", src, $"{where}: getSkillValue({key}, {n})의 스킬이 SkillInfo에 없음");
                     else if (skill.BaseLevelInfo?.HasValue($"Value{n}") != true)
-                        _d.Warn("LNK007", src, $"{where}: getSkillValue({key}, {n}) — 스킬 {skill.Name}에 Value{n}이 없음");
+                    {
+                        var only = skill.LevelInfos.Where(l => l.Variant != "Base" && l.HasValue($"Value{n}")).Select(l => l.Variant).ToList();
+                        if (only.Count == 0)
+                            _d.Warn("LNK007", src, $"{where}: getSkillValue({key}, {n}) — 스킬 {skill.Name}에 Value{n}이 없음");
+                        else
+                            _d.Info("LNK010", src, $"{where}: getSkillValue({key}, {n}) — 스킬 {skill.Name}의 Value{n}은 {string.Join("·", only)}에만 있음 (그 VP를 고르지 않은 구간에서는 0)");
+                    }
                     break;
                 }
             }

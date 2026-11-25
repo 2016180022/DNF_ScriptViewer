@@ -7,10 +7,11 @@ namespace DNF_ScriptViewer.Core.Runtime;
 
 /// <summary>
 /// 식 안의 데이터 함수 한 번(getSkillValue·getSkillCoolTime)이 실제로 어떤 값으로 풀리는지.
-/// 값 = Base + Grows × (Level − 1) (SkillInfo 원문 글자 그대로). 그 레벨의 Row 값이 있으면 RowValue, 항목이 없으면 셋 다 null
+/// 값 = Base + Grows × (Level − 1) (SkillInfo 원문 글자 그대로). 그 레벨의 Row 값이 있으면 RowValue, 항목이 없으면 셋 다 null.
+/// Variant = 값을 읽은 LevelInfo ("Base" 또는 구간 세팅 VP의 "V1"·"V2")
 /// </summary>
 public sealed record ValueTerm(string Call, int SkillKey, string SkillName, int Level, string Item,
-    string? Base, string? Grows, string? RowValue, double? Value);
+    string? Base, string? Grows, string? RowValue, double? Value, string Variant = "Base");
 
 /// <summary>수치 식 하나(Param·Remain·CoolTime)의 풀이: 원문, 안의 데이터 함수 풀이, 최종 값 (계산 불가면 null)</summary>
 public sealed record ExprExplain(string Label, string Text, IReadOnlyList<ValueTerm> Terms, double? Value);
@@ -100,7 +101,7 @@ public static class DataLink
         foreach (var b in set.BuffInfo?.BuffList.Where(b => b.BuffType == BuffType.BuffEdit) ?? Enumerable.Empty<BuffDef>())
         {
             if (!BuffEditTargets.Targets(b, target)) continue;
-            var learned = b.SkillKey is not int sk || skills.Learned(sk);
+            var learned = (b.SkillKey is not int sk || skills.Learned(sk)) && skills.BuffCondition(b) == true;
             var skill = b.SkillKey is int s2 ? skills.Skill(s2) : null;
             list.Add(new PassiveTerm(b, skill, learned, Explain(skills, "Param02", b.Params.ElementAtOrDefault(1) ?? "")));
         }
@@ -144,14 +145,14 @@ public static class DataLink
     {
         var skill = skills.Skill(key);
         var level = skills.Level(key);
-        var info = skill?.BaseLevelInfo;
+        var info = skill?.InfoFor(item, skills.VP(key)); // 런타임 SkillContext와 같은 규칙 (VP의 Variant에 있으면 Variant)
         if (skill is null || info is null) return new ValueTerm(callText, key, skill?.Name ?? "?", level, item, null, null, null, null);
 
         var value = info.GetValue(item, level);
         if (info.Rows.TryGetValue(level, out var row) && row.TryGetValue(item, out var rv))
-            return new ValueTerm(callText, key, skill.Name, level, item, null, null, rv, value);
+            return new ValueTerm(callText, key, skill.Name, level, item, null, null, rv, value, info.Variant);
         var bv = info.Base.GetValueOrDefault(item);
         var gv = bv is null ? null : info.Grows.GetValueOrDefault(item) ?? "0";
-        return new ValueTerm(callText, key, skill.Name, level, item, bv, gv, null, value);
+        return new ValueTerm(callText, key, skill.Name, level, item, bv, gv, null, value, info.Variant);
     }
 }

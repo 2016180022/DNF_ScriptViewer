@@ -147,6 +147,7 @@ internal sealed class Sim : IEvalHost
         foreach (var b in _set.BuffInfo.BuffList.Where(b => b.BuffType == BuffType.StockRecharge))
         {
             if (b.SkillKey is int sk && !_skills.Learned(sk)) continue;
+            if (!BuffOn(b)) continue;
             var name = b.Params.ElementAtOrDefault(0)?.Trim() ?? "";
             if (!_vars.ContainsKey(name)) continue; // 검증기 LNK009
             var max = EvalData(b.Params.ElementAtOrDefault(1), b.Src, $"버프 {b.Key} Param02");
@@ -395,6 +396,7 @@ internal sealed class Sim : IEvalHost
         if (skill is null || h.Index >= skill.BuffKeys.Count) return; // 검증기 LNK001·LNK003
         var key = skill.BuffKeys[h.Index];
         if (_set.BuffInfo?.Buffs.GetValueOrDefault(key) is not { } buff) return; // 검증기 LNK004
+        if (!BuffOn(buff)) return;
 
         switch (buff.BuffType)
         {
@@ -413,6 +415,15 @@ internal sealed class Sim : IEvalHost
                 WarnOnce("RUN003", $"bufftype:{key}", h.Src, $"버프 {key} {buff.Name}({buff.BuffTypeRaw})는 BuffFrame으로 거는 종류가 아님");
                 break;
         }
+    }
+
+    /// <summary>버프 Condition(데이터 함수만)이 참인지. 계산할 수 없으면 경고하고 적용하지 않음</summary>
+    private bool BuffOn(BuffDef b)
+    {
+        var on = _skills.BuffCondition(b);
+        if (on is null)
+            WarnOnce("RUN003", $"cond:{b.Key}", b.Src, $"버프 {b.Key} {b.Name}: Condition을 계산할 수 없어 적용하지 않음 (\"{b.Condition}\")");
+        return on == true;
     }
 
     private int? RemainEnd(BuffDef b) =>
@@ -488,7 +499,7 @@ internal sealed class Sim : IEvalHost
         foreach (var b in _set.BuffInfo?.BuffList.Where(b => b.BuffType == BuffType.BuffEdit) ?? Enumerable.Empty<BuffDef>())
         {
             if (b.SkillKey is int sk && !_skills.Learned(sk)) continue;
-            if (!BuffEditTargets.Targets(b, target)) continue;
+            if (!BuffEditTargets.Targets(b, target) || !BuffOn(b)) continue;
             m *= 1 + EvalData(b.Params.ElementAtOrDefault(1), b.Src, $"버프 {b.Key} Param02") / 100;
         }
         _multiplier[target.Key] = m;

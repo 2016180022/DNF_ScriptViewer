@@ -50,10 +50,10 @@
 
     private bool _open;
 
-    /// <summary>"오픈 파이어(Lv.24) Value1 [18301(Base) + 1856.6531(Grows) * (24 - 1)(Lv.)]"</summary>
+    /// <summary>"오픈 파이어(Lv.24) Value1 [18301(Base) + 1856.6531(Grows) * (24 - 1)(Lv.)]". VP Variant 값이면 "포토빌라이저(Lv.22) CoolTime · V2 [...]"</summary>
     private static string Term(ValueTerm t)
     {
-        var head = $"{t.SkillName}(Lv.{t.Level}) {t.Item}";
+        var head = $"{t.SkillName}(Lv.{t.Level}) {t.Item}{(t.Variant is "Base" or "" ? "" : $" · {t.Variant}")}";
         if (t.RowValue is { } rv) return $"{head} [{rv}(Lv.{t.Level} 값)]";
         if (t.Base is null) return $"{head} [값 없음 — SkillInfo 확인]";
         return t.Level == 1 || t.Grows is null or "0"

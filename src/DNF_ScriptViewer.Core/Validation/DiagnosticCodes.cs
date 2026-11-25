@@ -38,6 +38,7 @@ public static class DiagnosticCodes
         ["LNK007"] = "식이 참조하는 스킬·값 없음",
         ["LNK008"] = "SkillLearned VP 없음",
         ["LNK009"] = "장전 대상 변수 없음",
+        ["LNK010"] = "VP Variant에만 있는 값",
 
         ["EXP001"] = "식 문법 오류",
         ["EXP002"] = "알 수 없는 이름·함수",
@@ -45,6 +46,7 @@ public static class DiagnosticCodes
 
         ["SI001"] = "SkillKey 중복",
         ["SI002"] = "SkillInfo 값 형식 오류",
+        ["SI003"] = "LevelInfo Variant 오류",
         ["BI001"] = "BuffKey 중복",
         ["BI002"] = "BuffInfo 값 형식 오류",
         ["BI003"] = "BuffInfo 열거 값 오류",

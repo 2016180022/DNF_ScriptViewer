@@ -77,7 +77,7 @@ public static class BuffInfoLoader
                 e.Int("SkillKey", file, diag, "BI002"), e.Str("Remain"),
                 EnumParse.Parse<StackType>(e.StrOrNull("StackType")), e.Str("StackType"),
                 e.Int("MaxBuffLevel", file, diag, "BI002"),
-                e.Str("Desc"), pars, src);
+                e.Str("Condition"), e.Str("Desc"), pars, src);
 
             if (!data.Buffs.TryAdd(buff.Key, buff)) diag.Warn("BI001", src, $"BuffKey 중복: {buff.Key}");
             data.BuffList.Add(buff);

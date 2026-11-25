@@ -39,6 +39,13 @@ public sealed record SkillDef(int Key, string Name, string Type, int MaxLevel, i
     SourceRef Src)
 {
     public LevelInfoDef? BaseLevelInfo => LevelInfos.FirstOrDefault(l => l.Variant == "Base") ?? LevelInfos.FirstOrDefault();
+
+    /// <summary>VP 선택 시 그 VP의 LevelInfo (Variant="V{vp}"). VP 0이거나 없으면 null</summary>
+    public LevelInfoDef? VariantInfo(int vp) => vp > 0 ? LevelInfos.FirstOrDefault(l => l.Variant == $"V{vp}") : null;
+
+    /// <summary>항목 값을 읽을 LevelInfo: 선택한 VP의 Variant에 그 항목이 있으면 Variant, 없으면 Base (Variant에는 바뀐 값만 적음)</summary>
+    public LevelInfoDef? InfoFor(string item, int vp) =>
+        VariantInfo(vp) is { } v && v.HasValue(item) ? v : BaseLevelInfo;
 }
 
 public sealed class SkillInfoData
@@ -50,9 +57,9 @@ public sealed class SkillInfoData
 
 // ===================== BuffInfo =====================
 
-/// <summary>Groups: BuffGroup FLAG 목록. MaxBuffLevel: Stack의 최대 레벨</summary>
+/// <summary>Groups: BuffGroup FLAG 목록. MaxBuffLevel: Stack의 최대 레벨. Condition: 버프가 적용되는 조건(데이터 함수만, 비어 있으면 항상)</summary>
 public sealed record BuffDef(int Key, string Name, BuffType BuffType, string BuffTypeRaw, IReadOnlyList<int> Groups, int? SkillKey,
-    string Remain, StackType StackType, string StackTypeRaw, int? MaxBuffLevel, string Desc,
+    string Remain, StackType StackType, string StackTypeRaw, int? MaxBuffLevel, string Condition, string Desc,
     // Params: Param01부터 순서대로 (빠진 번호는 null)
     IReadOnlyList<string?> Params, SourceRef Src)
 {

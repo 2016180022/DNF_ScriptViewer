@@ -58,9 +58,21 @@ public sealed class SkillContext
     /// <summary>getSkillCoolTime(키) = 사용 레벨의 CoolTime (ms)</summary>
     public double SkillCoolTime(int key) => LevelValue(key, "CoolTime", $"getSkillCoolTime({key})");
 
+    /// <summary>
+    /// BuffInfo Condition 평가: 비어 있으면 참. 데이터 함수(SkillLearned 등)만 쓰는 조건식이라 구간 세팅만으로 정해짐.
+    /// 계산할 수 없으면 null (호출한 쪽이 경고하고 적용하지 않음)
+    /// </summary>
+    public bool? BuffCondition(BuffDef b)
+    {
+        if (string.IsNullOrWhiteSpace(b.Condition)) return true;
+        var v = new ExprEvaluator().Eval(b.Condition, new DataEvalHost(this));
+        return v.IsUnknown ? null : v.IsTruthy;
+    }
+
+    /// <summary>항목 값: 구간 세팅의 VP에 맞는 LevelInfo(Variant에 그 항목이 있으면 Variant, 없으면 Base)의 사용 레벨 값</summary>
     private double LevelValue(int key, string name, string what)
     {
-        var info = Skill(key)?.BaseLevelInfo;
+        var info = Skill(key)?.InfoFor(name, VP(key));
         var v = info?.GetValue(name, Level(key));
         if (v is null)
         {

@@ -12,7 +12,7 @@ public static partial class KnownNames
     {
         ["ActionEnd"] = 0,            // 액션 EndTime 도달
         ["LoopCount"] = 0,            // 같은 액션으로 연속 재진입한 횟수 (1타 = 0)
-        ["CheckBuff"] = 1,            // 지속 상태(BuffType State) 보유
+        ["CheckBuff"] = 1,            // 플레이어 지속 버프(BuffType Buff) 보유
         ["SkillLearned"] = 1,         // 스킬 키(습득) 또는 스킬 키 × 100 + VP
         ["getPlayerDirection"] = 0,   // 클라이언트 값: 입력 방향
         ["getCharacterMoveSpeed"] = 0,// 클라이언트 값: 이동 속도

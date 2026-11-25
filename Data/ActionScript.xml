@@ -21,7 +21,7 @@
   811 버스터 샷
   812 기본기 숙련 · 813 공중사격 · 814 유탄 마스터리 (참조용)
   VP 조건은 SkillLearned(스킬 키 × 100 + VP) → 예: SkillLearned(80501) = 오픈 파이어 VP1
-  [버프 키] BuffInfo.xml의 BuffKey (2026-11-19 임시 토큰에서 교체). CheckBuff로 확인하는 지속 상태
+  [버프 키] BuffInfo.xml의 BuffKey (2026-11-19 임시 토큰에서 교체). CheckBuff로 확인하는 지속 버프(BuffType Buff)
   806002 스탠바이-레디 지속      809002 폭발탄      810002 관통탄
   [상수] <Constants> 안의 <Constant Name Value Desc />. 이름은 대문자_밑줄 (변수는 Height처럼 대소문자 혼용) → 조건식에서 바로 구분
   * 값을 바꿀 수 없음 (<Variable>로 변경 시 검증기 경고). 뷰어: 조건 평가에 [상수] 표시, 관련 변수 트랙에 기준선 (구현 후 불편하면 제외)

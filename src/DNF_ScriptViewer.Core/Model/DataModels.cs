@@ -34,7 +34,7 @@ public sealed record LevelInfoDef(string Variant,
 
 public sealed record EvolutionDef(int Type, string Name, SourceRef Src);
 
-public sealed record SkillDef(int Key, string Name, string Type, int MaxLevel,
+public sealed record SkillDef(int Key, string Name, string Type, int MaxLevel, int? RequiredLevel,
     IReadOnlyList<int> BuffKeys, IReadOnlyList<LevelInfoDef> LevelInfos, IReadOnlyList<EvolutionDef> Evolutions,
     SourceRef Src)
 {
@@ -50,10 +50,16 @@ public sealed class SkillInfoData
 
 // ===================== BuffInfo =====================
 
-public sealed record BuffDef(int Key, string Name, BuffType BuffType, string BuffTypeRaw, string Group, int? SkillKey,
-    string Remain, StackType StackType, string StackTypeRaw, string Desc,
+/// <summary>Groups: BuffGroup FLAG 목록. MaxBuffLevel: Stack의 최대 레벨</summary>
+public sealed record BuffDef(int Key, string Name, BuffType BuffType, string BuffTypeRaw, IReadOnlyList<int> Groups, int? SkillKey,
+    string Remain, StackType StackType, string StackTypeRaw, int? MaxBuffLevel, string Desc,
     // Params: Param01부터 순서대로 (빠진 번호는 null)
-    IReadOnlyList<string?> Params, SourceRef Src);
+    IReadOnlyList<string?> Params, SourceRef Src)
+{
+    /// <summary>같은 그룹 판정: 그룹이 하나라도 겹치면 같음. 어느 한쪽이라도 그룹이 비어 있으면 같은 버프 키일 때만</summary>
+    public bool SameGroup(BuffDef other) =>
+        Groups.Count == 0 || other.Groups.Count == 0 ? Key == other.Key : Groups.Any(other.Groups.Contains);
+}
 
 public sealed class BuffInfoData
 {

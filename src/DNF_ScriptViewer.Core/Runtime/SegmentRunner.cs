@@ -33,10 +33,13 @@ internal sealed class Sim : IEvalHost
         public bool Done;
     }
 
+    /// <summary>지금 걸려 있는 버프 하나 (플레이어 Buff 또는 허수아비 Debuff). SpanIndex = 결과 Buffs의 지금 줄</summary>
     private sealed class ActiveBuff
     {
         public required BuffDef Def;
+        public BuffTarget Target;
         public int? End;
+        public int Level;
         public int SpanIndex;
     }
 
@@ -63,7 +66,7 @@ internal sealed class Sim : IEvalHost
     private readonly Dictionary<string, RtValue> _consts = new();
     private readonly List<Press> _presses = new();
     private readonly Dictionary<int, int> _cool = new();
-    private readonly Dictionary<int, ActiveBuff> _playerBuffs = new();
+    private readonly List<ActiveBuff> _activeBuffs = new();
     private readonly List<PendingHit> _pending = new();
     private readonly List<AttackFrameNode> _activated = new();
     private readonly HashSet<SourceRef> _skippedThisState = new();
@@ -397,14 +400,14 @@ internal sealed class Sim : IEvalHost
         {
             case BuffType.Attack:
                 _r.Hits.Add(new HitRecord(_t, h.SkillKey, key, buff.Name,
-                    EvalData(buff.Params.ElementAtOrDefault(0), buff.Src, $"버프 {key} Param01"), Multiplier(key), h.Src));
+                    EvalData(buff.Params.ElementAtOrDefault(0), buff.Src, $"버프 {key} Param01"), Multiplier(buff), h.Src));
                 break;
             case BuffType.Debuff:
-                // 상태 이상: 허수아비에 걸린 것으로 기록만
-                _r.Buffs.Add(new BuffSpan(key, buff.Name, BuffTarget.Enemy, _t, RemainEnd(buff), h.Src));
+                // 상태 이상: 허수아비에 걸림 (피해 계산에는 쓰지 않음)
+                ApplyBuff(buff, BuffTarget.Enemy, h.Src);
                 break;
-            case BuffType.State:
-                ApplyPlayerBuff(buff, h.Src);
+            case BuffType.Buff:
+                ApplyBuff(buff, BuffTarget.Player, h.Src);
                 break;
             default:
                 WarnOnce("RUN003", $"bufftype:{key}", h.Src, $"버프 {key} {buff.Name}({buff.BuffTypeRaw})는 BuffFrame으로 거는 종류가 아님");
@@ -415,40 +418,80 @@ internal sealed class Sim : IEvalHost
     private int? RemainEnd(BuffDef b) =>
         b.Remain.Trim().Length == 0 ? null : _t + (int)Math.Round(EvalData(b.Remain, b.Src, $"버프 {b.Key} Remain"));
 
-    /// <summary>지속 상태(CheckBuff로 확인). StackType None = 이미 있으면 그대로, Refresh·Stack = 끝나는 시각 갱신</summary>
-    private void ApplyPlayerBuff(BuffDef b, SourceRef src)
+    /// <summary>
+    /// 버프 걸기 (플레이어 Buff·허수아비 Debuff 공통). 같은 대상에 그룹이 겹치는 버프가 걸려 있으면 StackType으로 정함:
+    /// None = 검사 없이 새로 적용, Refresh = 적용하지 않음, Replace = 같은 버프면 적용하지 않고 다른 버프면 그 버프를 끝내고 교체,
+    /// Stack = 레벨 +1(MaxBuffLevel까지)·지속 시간 갱신, 최대면 레벨 유지·지속 시간만 갱신.
+    /// 레벨이 바뀌면 지금 줄을 이 시각에 끝내고 새 레벨 줄을 이어 붙임 (타임라인에서 레벨 변화가 보이게)
+    /// </summary>
+    private void ApplyBuff(BuffDef b, BuffTarget target, SourceRef src)
     {
         var end = RemainEnd(b);
-        if (_playerBuffs.TryGetValue(b.Key, out var ab))
+        var level = 1;
+        var same = b.StackType == StackType.None ? null
+            : _activeBuffs.FirstOrDefault(a => a.Target == target && a.Def.SameGroup(b));
+        if (same is not null)
         {
-            if (b.StackType == StackType.None) return;
-            ab.End = end;
-            _r.Buffs[ab.SpanIndex] = _r.Buffs[ab.SpanIndex] with { End = end };
-            return;
+            switch (b.StackType)
+            {
+                case StackType.Refresh:
+                    return;
+                case StackType.Replace:
+                    if (same.Def.Key == b.Key) return;
+                    EndBuff(same);
+                    break;
+                case StackType.Stack:
+                    var max = Math.Max(1, b.MaxBuffLevel ?? 1); // 없으면 검증기 BI004
+                    if (same.Level >= max && same.Def.Key == b.Key)
+                    {
+                        same.End = end;
+                        _r.Buffs[same.SpanIndex] = _r.Buffs[same.SpanIndex] with { End = end };
+                        return;
+                    }
+                    level = Math.Min(same.Level + 1, max);
+                    if (same.Def.Key == b.Key && _r.Buffs[same.SpanIndex].Start == _t)
+                    {
+                        // 같은 틱에 다시 걸림: 길이 0인 줄을 만들지 않고 지금 줄의 레벨만 올림
+                        same.Level = level;
+                        same.End = end;
+                        _r.Buffs[same.SpanIndex] = _r.Buffs[same.SpanIndex] with { End = end, Level = level };
+                        return;
+                    }
+                    EndBuff(same);
+                    break;
+                default: // Unset·Unknown은 None처럼 (검증기 BI003)
+                    break;
+            }
         }
-        _r.Buffs.Add(new BuffSpan(b.Key, b.Name, BuffTarget.Player, _t, end, src));
-        _playerBuffs[b.Key] = new ActiveBuff { Def = b, End = end, SpanIndex = _r.Buffs.Count - 1 };
+        _r.Buffs.Add(new BuffSpan(b.Key, b.Name, target, _t, end, src, level));
+        _activeBuffs.Add(new ActiveBuff { Def = b, Target = target, End = end, Level = level, SpanIndex = _r.Buffs.Count - 1 });
     }
 
-    private void ExpireBuffs()
+    /// <summary>걸려 있는 버프를 지금 시각에 끝냄 (교체·레벨 변경)</summary>
+    private void EndBuff(ActiveBuff a)
     {
-        foreach (var key in _playerBuffs.Where(kv => kv.Value.End is int e && e <= _t).Select(kv => kv.Key).ToList())
-            _playerBuffs.Remove(key);
+        a.End = _t;
+        _r.Buffs[a.SpanIndex] = _r.Buffs[a.SpanIndex] with { End = _t };
+        _activeBuffs.Remove(a);
     }
 
-    /// <summary>패시브 공격력 증가(BuffEdit, 배운 스킬만)의 곱연산 배율</summary>
-    private double Multiplier(int buffKey)
+    private void ExpireBuffs() => _activeBuffs.RemoveAll(a => a.End is int e && e <= _t);
+
+    private bool HasPlayerBuff(int key) =>
+        _activeBuffs.Any(a => a.Target == BuffTarget.Player && a.Def.Key == key && (a.End is null || a.End > _t));
+
+    /// <summary>패시브 공격력 증가(BuffEdit, 배운 스킬만)의 곱연산 배율. 대상은 BuffKey 또는 BuffGroup(그룹 ID)</summary>
+    private double Multiplier(BuffDef target)
     {
-        if (_multiplier.TryGetValue(buffKey, out var m)) return m;
+        if (_multiplier.TryGetValue(target.Key, out var m)) return m;
         m = 1;
         foreach (var b in _set.BuffInfo?.BuffList.Where(b => b.BuffType == BuffType.BuffEdit) ?? Enumerable.Empty<BuffDef>())
         {
             if (b.SkillKey is int sk && !_skills.Learned(sk)) continue;
-            var targets = (b.Params.ElementAtOrDefault(0) ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if (!targets.Contains(buffKey.ToString(CultureInfo.InvariantCulture))) continue;
+            if (!BuffEditTargets.Targets(b, target)) continue;
             m *= 1 + EvalData(b.Params.ElementAtOrDefault(1), b.Src, $"버프 {b.Key} Param02") / 100;
         }
-        _multiplier[buffKey] = m;
+        _multiplier[target.Key] = m;
         return m;
     }
 
@@ -580,7 +623,7 @@ internal sealed class Sim : IEvalHost
             case "CheckBuff":
             {
                 var k = call.Args.Count == 1 ? eval(call.Args[0]) : RtValue.None;
-                return RtValue.Of(k.Kind == RtKind.Number && _playerBuffs.TryGetValue((int)k.Num, out var ab) && (ab.End is null || ab.End > _t));
+                return RtValue.Of(k.Kind == RtKind.Number && HasPlayerBuff((int)k.Num));
             }
             case "keyDown":
                 return RtValue.Of(call.Args.Count == 1 && call.Args[0] is IdentExpr id

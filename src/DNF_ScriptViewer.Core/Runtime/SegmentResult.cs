@@ -24,8 +24,8 @@ public sealed record HitRecord(int Time, int SkillKey, int BuffKey, string BuffN
 
 public enum BuffTarget { Player, Enemy }
 
-/// <summary>버프·상태 이상 구간. End가 null이면 구간 끝까지</summary>
-public sealed record BuffSpan(int BuffKey, string Name, BuffTarget Target, int Start, int? End, SourceRef Src);
+/// <summary>버프·상태 이상 구간. End가 null이면 구간 끝까지. Level = Stack 레벨 (레벨이 바뀌면 그 시각에 구간이 나뉨, Stack이 아니면 1)</summary>
+public sealed record BuffSpan(int BuffKey, string Name, BuffTarget Target, int Start, int? End, SourceRef Src, int Level = 1);
 
 public enum InputResult { Used, Discarded, Unused }
 

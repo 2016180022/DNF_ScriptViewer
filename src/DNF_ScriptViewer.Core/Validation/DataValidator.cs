@@ -304,9 +304,14 @@ public static partial class DataValidator
             {
                 var where = $"버프 {buff.Key} {buff.Name}";
                 if (buff.BuffType is BuffType.Unknown or BuffType.Unset)
-                    _d.Warn("BI003", buff.Src, $"{where}: BuffType=\"{buff.BuffTypeRaw}\"는 Attack·Debuff·State·BuffEdit·StockRecharge가 아님");
+                    _d.Warn("BI003", buff.Src, $"{where}: BuffType=\"{buff.BuffTypeRaw}\"는 Attack·Debuff·Buff·BuffEdit·StockRecharge가 아님");
                 if (buff.StackType is StackType.Unknown or StackType.Unset)
-                    _d.Warn("BI003", buff.Src, $"{where}: StackType=\"{buff.StackTypeRaw}\"는 None·Refresh·Stack이 아님");
+                    _d.Warn("BI003", buff.Src, $"{where}: StackType=\"{buff.StackTypeRaw}\"는 None·Refresh·Replace·Stack이 아님");
+                if (buff.StackType == StackType.Stack && buff.MaxBuffLevel is not >= 1)
+                    _d.Warn("BI004", buff.Src, $"{where}: StackType이 Stack인데 MaxBuffLevel(1 이상)이 없음 — 레벨 1로 계산");
+                if (buff.StackType != StackType.Stack && buff.MaxBuffLevel is not null)
+                    _d.Warn("BI004", buff.Src, $"{where}: MaxBuffLevel은 StackType이 Stack일 때만 씀 (지금 {buff.StackTypeRaw})");
+                CheckLevelGroup(buff, where);
                 if (buff.SkillKey is int sk && HasSkillInfo && Skill(sk) is null)
                     _d.Warn("LNK001", buff.Src, $"{where}: SkillKey {sk}가 SkillInfo에 없음");
 
@@ -319,7 +324,7 @@ public static partial class DataValidator
                     if (p is null) continue;
                     var name = $"Param{i + 1:00}";
                     CheckTempToken(p, buff.Src, $"{where} {name}");
-                    if (i == 0 && buff.BuffType is BuffType.Debuff or BuffType.State) continue; // 상태 이름
+                    if (i == 0 && buff.BuffType is BuffType.Debuff or BuffType.Buff) continue; // 상태 이름
                     if (i == 0 && buff.BuffType == BuffType.StockRecharge)
                     {
                         if (_set.ActionScript is not null && !_variables.Contains(p.Trim()))
@@ -328,9 +333,15 @@ public static partial class DataValidator
                     }
                     if (i == 0 && buff.BuffType == BuffType.BuffEdit)
                     {
-                        foreach (var key in XmlKeyList(p, buff.Src, where))
-                            if (Buff(key) is null)
+                        foreach (var t in BuffEditTargets.Parse(p))
+                        {
+                            if (t.Key is int key && Buff(key) is null)
                                 _d.Warn("LNK006", buff.Src, $"{where}: BuffEdit 대상 {key}가 BuffInfo에 없음");
+                            else if (t.Group is int g && !b.BuffList.Any(x => x.Groups.Contains(g)))
+                                _d.Warn("LNK006", buff.Src, $"{where}: BuffEdit 대상 BuffGroup({g})를 가진 버프가 없음");
+                            else if (t.Key is null && t.Group is null)
+                                _d.Warn("LNK006", buff.Src, $"{where}: BuffEdit 대상 \"{t.Raw}\"는 BuffKey도 BuffGroup(그룹 ID)도 아님");
+                        }
                         continue;
                     }
                     if (p.Trim().Length > 0) CheckExpr(p, buff.Src, $"{where} {name}", Scope.Data);
@@ -338,13 +349,13 @@ public static partial class DataValidator
             }
         }
 
-        private IEnumerable<int> XmlKeyList(string raw, SourceRef src, string where)
+        /// <summary>100xx 그룹(xx레벨 습득 스킬)이 버프 SkillKey 스킬의 습득 레벨과 같은지 (참고)</summary>
+        private void CheckLevelGroup(BuffDef buff, string where)
         {
-            foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                if (int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var k)) yield return k;
-                else _d.Warn("LNK006", src, $"{where}: BuffEdit 대상 \"{part}\"는 정수가 아님");
-            }
+            var levelGroups = buff.Groups.Where(g => g is >= 10000 and < 10100).ToList();
+            if (levelGroups.Count == 0 || buff.SkillKey is not int sk || Skill(sk) is not { RequiredLevel: int req } skill) return;
+            if (levelGroups.Count > 1 || levelGroups[0] != 10000 + req)
+                _d.Info("BI005", buff.Src, $"{where}: BuffGroup {string.Join(", ", levelGroups)}가 스킬 {sk} {skill.Name}의 습득 레벨 {req}(→ {10000 + req})와 다름");
         }
 
         // ============================ Segments ============================
@@ -571,8 +582,8 @@ public static partial class DataValidator
                     if (!HasBuffInfo) break;
                     var buff = Buff(key);
                     if (buff is null) _d.Warn("LNK005", src, $"{where}: CheckBuff({key})의 버프가 BuffInfo에 없음");
-                    else if (buff.BuffType != BuffType.State)
-                        _d.Warn("LNK005", src, $"{where}: CheckBuff({key}) {buff.Name}의 BuffType이 State가 아님 ({buff.BuffTypeRaw})");
+                    else if (buff.BuffType != BuffType.Buff)
+                        _d.Warn("LNK005", src, $"{where}: CheckBuff({key}) {buff.Name}의 BuffType이 Buff가 아님 ({buff.BuffTypeRaw})");
                     break;
                 }
                 case "SkillLearned":

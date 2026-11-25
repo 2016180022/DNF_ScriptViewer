@@ -48,6 +48,8 @@ public static class DiagnosticCodes
         ["BI001"] = "BuffKey 중복",
         ["BI002"] = "BuffInfo 값 형식 오류",
         ["BI003"] = "BuffInfo 열거 값 오류",
+        ["BI004"] = "MaxBuffLevel과 StackType 불일치",
+        ["BI005"] = "습득 레벨 그룹(100xx)과 스킬 습득 레벨 불일치",
 
         ["SEG000"] = "Segments 알 수 없는 요소",
         ["SEG001"] = "없는 영상 Id",

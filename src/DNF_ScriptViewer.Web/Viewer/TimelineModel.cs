@@ -129,7 +129,7 @@ public sealed class TimelineModel
         return new TlRow("타격", $"{r.Hits.Count}회 · {r.TotalDamagePercent:N0}%", 1, items);
     }
 
-    // 버프 키마다 한 줄 (같은 버프의 갱신·중첩은 같은 줄에). 끝 시각이 없으면 구간 끝까지
+    // 버프 키마다 한 줄 (같은 버프의 갱신·중첩은 같은 줄에, Stack 레벨이 바뀌면 그 시각에 막대가 나뉨). 끝 시각이 없으면 구간 끝까지
     private static TlRow BuffRow(string label, IEnumerable<BuffSpan> spans, int duration)
     {
         var keys = new List<int>();
@@ -139,8 +139,9 @@ public sealed class TimelineModel
             var lane = keys.IndexOf(b.BuffKey);
             if (lane < 0) { keys.Add(b.BuffKey); lane = keys.Count - 1; }
             var end = Math.Max(b.End ?? duration, b.Start + 1);
-            items.Add(new TlItem(ItemKind.Bar, b.Start, end, lane, "buff", b.Name,
-                $"{b.BuffKey} {b.Name} {b.Start}~{(b.End?.ToString() ?? "끝까지")}ms"));
+            var name = b.Level > 1 ? $"{b.Name} Lv.{b.Level}" : b.Name;
+            items.Add(new TlItem(ItemKind.Bar, b.Start, end, lane, "buff", name,
+                $"{b.BuffKey} {name} {b.Start}~{(b.End?.ToString() ?? "끝까지")}ms"));
         }
         return new TlRow(label, keys.Count == 0 ? "없음" : null, Math.Max(1, keys.Count), items,
             keys.Count > 0 ? keys.Select(k => k.ToString()).ToList() : null);

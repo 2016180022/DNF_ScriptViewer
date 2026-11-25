@@ -85,7 +85,7 @@ public static class DataLink
                 if (buff.Params[i] is { } p && p.Trim().Length > 0)
                     pars.Add(Explain(skills, $"Param{i + 1:00}", p));
             var remain = buff.Remain.Trim().Length > 0 ? Explain(skills, "Remain", buff.Remain) : null;
-            var passives = buff.BuffType == BuffType.Attack ? Passives(set, skills, key) : new List<PassiveTerm>();
+            var passives = buff.BuffType == BuffType.Attack ? Passives(set, skills, buff) : new List<PassiveTerm>();
             var mult = 1.0;
             foreach (var pt in passives.Where(p => p.Learned)) mult *= 1 + (pt.Percent.Value ?? 0) / 100;
             buffs.Add(new LinkBuff(e.Index, e.DelayMs, key, buff, pars, remain, passives, mult, null));
@@ -93,14 +93,13 @@ public static class DataLink
         return new LinkChain(bf, parents, skill, skills.Level(k), skills.VP(k), buffs, null);
     }
 
-    /// <summary>이 공격 버프 키를 대상으로 하는 패시브(BuffEdit) 목록 — 배우지 않은 것도 Learned=false로 포함 (런타임은 배운 것만 곱함)</summary>
-    public static List<PassiveTerm> Passives(DataSet set, SkillContext skills, int buffKey)
+    /// <summary>이 공격 버프를 대상으로 하는 패시브(BuffEdit, BuffKey 또는 BuffGroup 지정) 목록 — 배우지 않은 것도 Learned=false로 포함 (런타임은 배운 것만 곱함)</summary>
+    public static List<PassiveTerm> Passives(DataSet set, SkillContext skills, BuffDef target)
     {
         var list = new List<PassiveTerm>();
         foreach (var b in set.BuffInfo?.BuffList.Where(b => b.BuffType == BuffType.BuffEdit) ?? Enumerable.Empty<BuffDef>())
         {
-            var targets = (b.Params.ElementAtOrDefault(0) ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if (!targets.Contains(buffKey.ToString(CultureInfo.InvariantCulture))) continue;
+            if (!BuffEditTargets.Targets(b, target)) continue;
             var learned = b.SkillKey is not int sk || skills.Learned(sk);
             var skill = b.SkillKey is int s2 ? skills.Skill(s2) : null;
             list.Add(new PassiveTerm(b, skill, learned, Explain(skills, "Param02", b.Params.ElementAtOrDefault(1) ?? "")));

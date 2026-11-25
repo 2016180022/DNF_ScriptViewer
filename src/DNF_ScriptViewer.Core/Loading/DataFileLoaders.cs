@@ -35,6 +35,7 @@ public static class SkillInfoLoader
 
             var skill = new SkillDef(key.Value, e.Str("Name"), e.Str("Type"),
                 e.Int("MaxLevel", file, diag, "SI002") ?? 0,
+                e.Int("RequiredLevel", file, diag, "SI002"),
                 XmlHelpers.IntList(e.Str("BuffKey"), src, "BuffKey", diag, "SI002"),
                 levelInfos, evolutions, src);
 
@@ -72,8 +73,10 @@ public static class BuffInfoLoader
 
             var buff = new BuffDef(key.Value, e.Str("BuffName"),
                 EnumParse.Parse<BuffType>(e.StrOrNull("BuffType")), e.Str("BuffType"),
-                e.Str("BuffGroup"), e.Int("SkillKey", file, diag, "BI002"), e.Str("Remain"),
+                XmlHelpers.IntList(e.Str("BuffGroup"), src, "BuffGroup", diag, "BI002"),
+                e.Int("SkillKey", file, diag, "BI002"), e.Str("Remain"),
                 EnumParse.Parse<StackType>(e.StrOrNull("StackType")), e.Str("StackType"),
+                e.Int("MaxBuffLevel", file, diag, "BI002"),
                 e.Str("Desc"), pars, src);
 
             if (!data.Buffs.TryAdd(buff.Key, buff)) diag.Warn("BI001", src, $"BuffKey 중복: {buff.Key}");

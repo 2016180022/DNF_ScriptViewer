@@ -44,8 +44,9 @@ else
             @foreach (var g in onTarget)
             {
                 var last = g.Max(b => b.End ?? int.MaxValue);
+                var level = g.Max(b => b.Level);
                 <div class="d-row">
-                    <span>@g.First().Name (@g.Key)@(g.Count() > 1 ? $" ×{g.Count()}" : "")</span>
+                    <span>@g.First().Name (@g.Key)@(level > 1 ? $" Lv.{level}" : "")@(g.Count() > 1 ? $" ×{g.Count()}" : "")</span>
                     <span class="d-v">@(last == int.MaxValue ? "구간 끝까지" : $"~{last} ms (남은 {last - Time} ms)")</span>
                 </div>
             }
@@ -98,7 +99,7 @@ else
                                         [@lb.Index]@(delays.Count > 1 ? $" ×{delays.Count} (+{string.Join(", +", delays)}ms)" : delays[0] > 0 ? $" +{delays[0]}ms" : "")
                                         @if (lb.Buff is { } b)
                                         {
-                                            <span>→ <b>@b.Name</b> <span class="muted">@b.Key · @b.BuffTypeRaw@(b.Group.Length > 0 ? $" · Group {b.Group}" : "")</span></span>
+                                            <span>→ <b>@b.Name</b> <span class="muted">@b.Key · @b.BuffTypeRaw@(b.Groups.Count > 0 ? $" · Group {string.Join(", ", b.Groups)}" : "")</span></span>
                                         }
                                         else
                                         {

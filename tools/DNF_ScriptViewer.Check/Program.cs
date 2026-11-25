@@ -157,7 +157,7 @@ static void PrintRun(SegmentDef seg, SegmentResult r, InputSequence? input, bool
     {
         Console.WriteLine($"\n== 버프·상태 이상 {r.Buffs.Count}개 ==");
         foreach (var b in r.Buffs)
-            Console.WriteLine($"  {(b.Target == BuffTarget.Player ? "플레이어" : "허수아비")}  {b.BuffKey} {b.Name}  {b.Start} ~ {(b.End?.ToString() ?? "끝까지")}ms");
+            Console.WriteLine($"  {(b.Target == BuffTarget.Player ? "플레이어" : "허수아비")}  {b.BuffKey} {b.Name}{(b.Level > 1 ? $" Lv.{b.Level}" : "")}  {b.Start} ~ {(b.End?.ToString() ?? "끝까지")}ms");
     }
 
     Console.WriteLine($"\n== 입력 {r.Inputs.Count}개 ==");

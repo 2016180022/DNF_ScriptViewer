@@ -13,9 +13,14 @@ public enum RangeType { Unset, Unknown, Round, Rect }
 
 public enum BranchBlockKind { Normal, SuperCancel }
 
-public enum BuffType { Unset, Unknown, Attack, Debuff, State, BuffEdit, StockRecharge }
+/// <summary>Buff = 플레이어 지속 버프 (CheckBuff로 확인)</summary>
+public enum BuffType { Unset, Unknown, Attack, Debuff, Buff, BuffEdit, StockRecharge }
 
-public enum StackType { Unset, Unknown, None, Refresh, Stack }
+/// <summary>
+/// 버프를 걸 때 같은 대상에 그룹이 겹치는 버프가 있으면: None = 검사 없이 바로 적용, Refresh = 적용하지 않음,
+/// Replace = 같은 버프면 적용하지 않고 다른 버프면 교체, Stack = MaxBuffLevel까지 레벨 +1 (최대면 지속 시간만 갱신)
+/// </summary>
+public enum StackType { Unset, Unknown, None, Refresh, Replace, Stack }
 
 public static class EnumParse
 {

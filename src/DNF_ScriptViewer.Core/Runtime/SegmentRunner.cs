@@ -274,6 +274,10 @@ internal sealed class Sim : IEvalHost
         foreach (var v in cur.Nodes.OfType<VariableNode>().Where(v => v.StartTime.Kind == TimeKind.Escape)) ApplyVariable(v);
         foreach (var af in _activated)
             foreach (var v in af.Children.OfType<VariableNode>().Where(v => v.StartTime.Kind == TimeKind.Escape)) ApplyVariable(v);
+        // 액션을 나갈 때 거는 버프 (Ex. 시전이 끝나는 순간부터 지속 시간 시작)
+        foreach (var bf in cur.Nodes.OfType<BuffFrameNode>()
+                     .Where(b => b.Attrs.Has("StartTime") && b.StartTime.Kind == TimeKind.Escape))
+            if (Cond(bf.Condition)) ScheduleBuffFrame(bf, _t);
 
         _r.Transitions.Add(new Transition(_t, cur.Name, target.Name, index, br.Condition, br.Src));
 

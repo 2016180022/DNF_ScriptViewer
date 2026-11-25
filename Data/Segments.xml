@@ -30,7 +30,6 @@
   <DefaultSetting Skill="807" Level="11" />
   <DefaultSetting Skill="808" Level="10" />
   <DefaultSetting Skill="809" Level="11" />
-  <DefaultSetting Skill="811" Level="44" />
   <DefaultSetting Skill="812" Level="116" />
   <DefaultSetting Skill="813" Level="2" />
   <DefaultSetting Skill="814" Level="11" />
@@ -48,7 +47,7 @@
     </Start>
     <Mark Time="0"    State="Idle" />
     <Mark Time="516"  State="GroundAttackStart" />   <!-- 총 꺼내는 1타 (2026-11-23 GroundAttackStart 추가). 2타 GroundAttack 진입 시각은 측정 대기 -->
-    <Mark Time="1766" State="GroundAttack_Finish" />
+    <Mark Time="1650" State="GroundAttack_Finish" />
     <Mark Time="2133" State="Idle" />
     <Mark Time="3283" State="Flash_Ground" />
     <Mark Time="3433" State="Idle" />
@@ -69,20 +68,20 @@
     </Start>
     <Mark Time="0"    State="Idle" />
     <Mark Time="533"   State="Jump" />
-    <Mark Time="1066"  State="AirAttack" />
+    <Mark Time="1066"  State="AirAttackStart" />
     <Mark Time="4000"  State="Down" />       <!-- 평타 키를 뗀 뒤 마지막 탄 후 하강 자세 -->
     <Mark Time="4133"  State="Landing" />
     <Mark Time="4233"  State="Crouch" />
     <Mark Time="4350"  State="Idle" />
     <Mark Time="6166"  State="Jump" />
     <Mark Time="6800"  State="Flash_Air" />
-    <Mark Time="7316"  State="Down" />       <!-- 투척(19프레임) 뒤 7316 전까지는 점프 정점 자세 -->
+    <Mark Time="7150"  State="Down" />
     <Mark Time="7650"  State="Landing" />
     <Mark Time="7766"  State="Crouch" />
     <Mark Time="7866"  State="Idle" />
     <Mark Time="8333"  State="Jump" />
     <Mark Time="9066"  State="Ice_Air" />
-    <Mark Time="9566"  State="Down" />
+    <Mark Time="9400"  State="Down" />
     <Mark Time="9916"  State="Landing" />
     <Mark Time="10033" State="Crouch" />
     <Mark Time="10116" State="Idle" />
@@ -143,7 +142,7 @@
     <Mark Time="1900" State="OpenFire" />
     <Mark Time="2616" State="Flash_Air" />
     <Mark Time="3133" State="Ice_Air" />
-    <Mark Time="3417"  State="Down" />
+    <Mark Time="3467"  State="Down" />
     <Mark Time="3917" State="Landing" />
     <Mark Time="4033" State="Crouch" />
     <Mark Time="4150" State="Idle" />
@@ -168,7 +167,7 @@
     <Mark Time="1150" State="Flash_Air" />
     <Mark Time="1500" State="Ice_Air" />
     <Mark Time="2066" State="OpenFire" />
-    <Mark Time="2451"  State="Down" />
+    <Mark Time="2450"  State="Down" />
     <Mark Time="3000" State="Landing" />
     <Mark Time="3117" State="Crouch" />
     <Mark Time="3200" State="Idle" />

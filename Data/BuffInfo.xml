@@ -120,6 +120,9 @@
   <Buff BuffKey="806002" BuffName="스탠바이-레디 지속" BuffType="Buff" BuffGroup="" SkillKey="806" Remain="getSkillValue(806, 1) * 1000" StackType="None"
         Desc="{Remain}초간 공중 폭격 상태"
         Param01="StandbyReady" />
+  <!-- 시전·피니시 때 각각 자신에게 부여. Remain은 임시값(측정 필요) — 비우면 끝나지 않는 버프가 됨 -->
+  <Buff BuffKey="806003" BuffName="스탠바이-레디 무적" BuffType="Buff" BuffGroup="" SkillKey="806" Remain="1000" StackType="Stack" MaxBuffLevel="1"
+        Desc="{Remain}초간 무적" />
 
   <!-- ===================== 탄 버프 ===================== -->
 
@@ -139,18 +142,9 @@
         Desc="기본 사격 관통력 {Param02}%·사거리 {Param03}%·탄속 {Param04}% 증가"
         Param01="PierceBullet" Param02="getSkillValue(810, 2)" Param03="getSkillValue(810, 3)" Param04="getSkillValue(810, 4)" />
 
-  <!-- ===================== 버스터 샷 ===================== -->
-
-  <Buff BuffKey="811001" BuffName="버스터 샷 사격" BuffType="Attack" BuffGroup="1, 27, 10035" SkillKey="811" Remain="" StackType="None"
-        Desc="공격력 {Param01}%"
-        Param01="getSkillValue(811, 1)" />
-
   <!-- ===================== 패시브 공격력 증가 (데미지 계산에 반영) ===================== -->
 
-  <!-- 대상 "사격 스킬"(교차사격·버스터 샷·네이팜 탄·초진공탄) 중 이 프로젝트는 버스터 샷만. 탄 버프 증가율(Value1)은 폭발탄·관통탄 -->
-  <Buff BuffKey="807001" BuffName="니트로 모터 사격 스킬 공격력 증가" BuffType="BuffEdit" BuffGroup="" SkillKey="807" Remain="" StackType="None"
-        Desc="사격 스킬 공격력 {Param02}% 증가"
-        Param01="811001" Param02="getSkillValue(807, 2)" />
+  <!-- 니트로 모터: 탄 버프 증가율(Value1)은 폭발탄·관통탄. 사격 스킬 증가율(Value2)은 대상 스킬이 이 프로젝트에 없어 넣지 않음 -->
   <Buff BuffKey="807002" BuffName="니트로 모터 탄 버프 공격력 증가" BuffType="BuffEdit" BuffGroup="" SkillKey="807" Remain="" StackType="None"
         Desc="탄 버프 공격력 {Param02}% 증가"
         Param01="809001, 810001" Param02="getSkillValue(807, 1)" />

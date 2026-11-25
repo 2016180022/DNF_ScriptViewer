@@ -94,7 +94,7 @@ public static partial class DataValidator
                 var where = $"액션 {act.Name}";
                 CheckAttrs(act.Attrs, act.Src, where);
                 if (act.ActionSpeedType == ActionSpeedType.Unknown)
-                    _d.Warn("AS013", act.Src, $"{where}: ActionSpeedType=\"{act.Attrs["ActionSpeedType"]}\"는 None·CastSpeed·AttackSpeed가 아님");
+                    _d.Warn("AS013", act.Src, $"{where}: ActionSpeedType=\"{act.Attrs["ActionSpeedType"]}\"는 None·CastSpeed·AttackSpeed·MoveSpeed가 아님");
                 if (act.GuardType == GuardType.Unknown)
                     _d.Warn("AS013", act.Src, $"{where}: GuardType=\"{act.Attrs["GuardType"]}\"는 None·Invincible·SuperArmor가 아님");
                 CheckTime(act.StartTime, act.Src, where, "StartTime");

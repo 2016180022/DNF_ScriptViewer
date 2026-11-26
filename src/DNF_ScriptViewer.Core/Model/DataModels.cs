@@ -78,7 +78,22 @@ public sealed class BuffInfoData
 // ===================== Segments =====================
 
 /// <summary>녹화 영상. InputDelay: 녹화의 키 입력 표시보다 게임이 늦게 반응하는 시간(ms) — 런타임은 입력을 이만큼 늦게 등록 (없으면 0)</summary>
-public sealed record VideoDef(string Id, string Source, int? InputDelay, SourceRef Src);
+public sealed record VideoDef(string Id, string Source, int? InputDelay, SourceRef Src)
+{
+    public const string YouTubePrefix = "youtube:";
+
+    /// <summary>Source가 "youtube:{영상 ID}"이고 ID 형식(11자 영문·숫자·-·_)이 맞으면 그 ID, 아니면 null</summary>
+    public string? YouTubeId
+    {
+        get
+        {
+            var s = Source.Trim();
+            if (!s.StartsWith(YouTubePrefix, StringComparison.Ordinal)) return null;
+            var id = s[YouTubePrefix.Length..];
+            return id.Length == 11 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? id : null;
+        }
+    }
+}
 
 /// <summary>스킬별 세팅. DefaultSetting(공통)과 구간 Setting(우선)이 같은 형식</summary>
 public sealed record SkillSetting(int? Skill, int? Level, int? VP, SourceRef Src);

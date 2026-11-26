@@ -68,7 +68,7 @@ public static class DiagnosticCodes
         ["SEG008"] = "입력 시퀀스 파일",
         ["SEG009"] = "시작 변수 값",
         ["SEG010"] = "Segments 숫자 형식 오류",
-        ["SEG011"] = "영상 Source 자리 표시",
+        ["SEG011"] = "영상 Source 자리 표시·형식",
         ["SEG012"] = "구간 Order 중복",
         ["SEG013"] = "Data 폴더 밖을 가리키는 경로",
         ["SEG014"] = "시작 State로 들어오는 브랜치 조건과 시작값이 맞지 않음",

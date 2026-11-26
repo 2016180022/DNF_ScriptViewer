@@ -62,14 +62,14 @@
         var cur = _result.StateAt(_t);
         <div class="upper">
             <div class="left-col">
-                @* 영상: PC의 녹화 파일을 골라 브라우저 안에서만 재생 (업로드·레포 포함 없음). 타임라인과 같은 시각으로 맞춤 *@
-                <section class="stage @(HasVideo ? "has-video" : "")">
-                    <video @ref="_video" class="stage-video" muted playsinline preload="auto"></video>
+                @* 영상: Segments 영상 Source의 유튜브 원작 녹화를 타임라인과 같은 시각으로 맞춤 *@
+                <section class="stage @StageClass">
+                    <div class="stage-yt" @ref="_ytBox"></div>
                     @if (!HasVideo)
                     {
                         <div class="stage-empty">
                             <div class="stage-state">@(cur?.State ?? "-")</div>
-                            <div class="stage-note">녹화 영상 파일을 열면 이 자리에 같은 시각의 화면이 나옵니다</div>
+                            <div class="stage-note">@(_ytLoading ? "원작 녹화 영상을 불러오는 중…" : "원작 녹화 영상이 없는 구간입니다")</div>
                         </div>
                     }
                     <div class="stage-overlay">
@@ -82,8 +82,11 @@
                     </div>
                 </section>
                 <div class="video-bar">
-                    <label class="file-btn">영상 파일 열기<input type="file" accept="video/*" @ref="_fileInput" hidden /></label>
-                    <span>@(_videoName ?? "영상 없음")</span>
+                    <span>@VideoLabel</span>
+                    @if (_ytError is not null)
+                    {
+                        <span class="warn">@_ytError</span>
+                    }
                     @if (HasVideo && _seg?.VideoStart is null)
                     {
                         <span class="warn">이 구간은 VideoStart가 없어 영상과 맞출 수 없음</span>
@@ -115,15 +118,13 @@
             </section>
         </div>
 
-        @* 재생 바 + 타임라인: 이 영역에 포커스가 있으면 키보드로 조작 (스페이스 재생/정지, ←→ 1프레임, Shift+←→ 1ms, Home/End) *@
+        @* 재생 바 + 타임라인: 이 영역에 포커스가 있으면 키보드로 조작 (스페이스 재생/정지, ←→ 1프레임, Home/End) *@
         <div class="play-area" tabindex="0" @onkeydown="OnKey" @onkeydown:preventDefault="true">
             <div class="playbar">
                 <button class="play" @onclick="TogglePlay">@(Playing ? "⏸ 정지" : "▶ 재생")</button>
                 <button title="처음으로" @onclick="() => Seek(0)">⏮</button>
-                <button title="1프레임(17ms) 뒤로" @onclick="() => Step(-FrameMs)">−17</button>
-                <button title="1ms 뒤로" @onclick="() => Step(-1)">−1</button>
-                <button title="1ms 앞으로" @onclick="() => Step(1)">+1</button>
-                <button title="1프레임(17ms) 앞으로" @onclick="() => Step(FrameMs)">+17</button>
+                <button title="1프레임(17ms) 뒤로 (←)" @onclick="() => Step(-FrameMs)">−1F</button>
+                <button title="1프레임(17ms) 앞으로 (→)" @onclick="() => Step(FrameMs)">+1F</button>
                 <span class="time"><b>@_t</b> / @_result.DurationMs ms</span>
                 <span class="group">
                     속도
@@ -225,6 +226,7 @@
     private async Task LoadAsync()
     {
         StopPlay();
+        _ytError = null; // 불러오지 못했던 유튜브 영상도 다시 시도
         var prevName = _seg?.Name;
         DataSet set;
         try
@@ -331,13 +333,27 @@
     // ---------------- 영상 ----------------
 
     private IJSObjectReference? _js;
-    private DotNetObjectReference<Viewer>? _self;
-    private ElementReference _video, _fileInput;
-    private bool _videoBound;
-    private string? _videoName;
+    private ElementReference _ytBox;
     private (string? Seg, int T)? _videoShown; // 정지 중 영상에 마지막으로 맞춘 구간·시각
 
-    private bool HasVideo => _videoName is not null;
+    /// <summary>지금 타임라인과 맞추는 영상: 유튜브 원작 녹화(Segments 영상 Source) 또는 없음</summary>
+    private enum VideoKind { None, YouTube }
+    private VideoKind _videoKind;
+    private string? _ytLoaded;  // 플레이어를 만든 유튜브 영상 ID
+    private bool _ytLoading;
+    private string? _ytError;
+
+    private bool HasVideo => _videoKind != VideoKind.None;
+
+    /// <summary>이 구간 영상(Segments Video)의 유튜브 ID. 없거나 형식이 틀리면 null (검증기 SEG011)</summary>
+    private string? YouTubeId => _seg is null ? null : _set?.Segments?.Videos.FirstOrDefault(v => v.Id == _seg.Video)?.YouTubeId;
+
+    // 불러오는 동안에도 칸을 보여 줌 (숨긴 플레이어는 브라우저가 재생을 막을 수 있음)
+    private string StageClass => _videoKind == VideoKind.YouTube || _ytLoading ? "has-yt" : "";
+
+    private string VideoLabel => _videoKind == VideoKind.YouTube
+        ? "유튜브 원작 녹화"
+        : _ytLoading ? "유튜브 영상 불러오는 중…" : "영상 없음";
 
     /// <summary>영상과 맞출 수 있는 상태: 영상이 열려 있고 구간에 VideoStart가 있음</summary>
     private bool VideoSynced => HasVideo && _js is not null && _seg?.VideoStart is not null;
@@ -349,30 +365,61 @@
         if (_js is null)
         {
             _js = await JS.InvokeAsync<IJSObjectReference>("import", "./js/viewer.js");
-            _self = DotNetObjectReference.Create(this);
             _canPickFolder = await _js.InvokeAsync<bool>("canPickFolder");
             if (_canPickFolder) StateHasChanged();
         }
-        if (!_videoBound && _result is not null && _fileInput.Id is not null)
-        {
-            _videoBound = true;
-            await _js.InvokeVoidAsync("bindVideoFile", _fileInput, _video, _self);
-        }
+        await SyncYouTubeAsync();
         // 정지 중에는 재생 위치가 바뀔 때마다 영상을 그 프레임으로
         if (VideoSynced && !Playing && _videoShown != (_seg!.Name, _t))
         {
             _videoShown = (_seg.Name, _t);
-            await _js.InvokeVoidAsync("videoSeek", _video, VideoMs(_t));
+            await VideoSeekAsync(VideoMs(_t));
         }
     }
 
-    [JSInvokable]
-    public void OnVideoLoaded(string name, int durationMs)
+    // 구간 영상의 유튜브 플레이어를 준비 (영상 ID가 바뀌거나 없어지면 맞춰 다시 만들거나 치움)
+    private async Task SyncYouTubeAsync()
     {
-        _videoName = $"{name} ({durationMs / 1000.0:0.0}초)";
-        _videoShown = null;
+        if (_js is null || _result is null || _ytBox.Id is null || _ytLoading) return;
+        var id = YouTubeId;
+        if (id == _ytLoaded) return;
+        if (_ytError is not null && id is not null) return; // 실패한 영상은 '다시 불러오기' 때 다시 시도
+
+        StopPlay();
+        if (id is null)
+        {
+            await _js.InvokeVoidAsync("ytDestroy");
+            _ytLoaded = null;
+            _videoKind = VideoKind.None;
+            StateHasChanged();
+            return;
+        }
+        _ytLoading = true;
+        StateHasChanged();
+        try
+        {
+            await _js.InvokeVoidAsync("ytLoad", _ytBox, id);
+            _ytLoaded = id;
+            _ytError = null;
+            _videoKind = VideoKind.YouTube;
+            _videoShown = null;
+        }
+        catch (JSException e)
+        {
+            _ytError = $"유튜브 영상을 불러오지 못함 — {e.Message}";
+        }
+        finally
+        {
+            _ytLoading = false;
+        }
         StateHasChanged();
     }
+
+    // 유튜브 플레이어 조작 (시각은 영상 기준 ms)
+    private ValueTask VideoSeekAsync(int ms) => _js!.InvokeVoidAsync("ytSeek", ms);
+    private ValueTask VideoPlayAsync() => _js!.InvokeVoidAsync("ytPlay", _speed);
+    private ValueTask VideoPauseAsync() => _js!.InvokeVoidAsync("ytPause");
+    private ValueTask<int> VideoTimeMsAsync() => _js!.InvokeAsync<int>("ytTimeMs");
 
     // ---------------- 재생 ----------------
 
@@ -381,7 +428,7 @@
         if (_result is null) return;
         _t = Math.Clamp(t, 0, _result.DurationMs);
         if (!Playing) return;
-        if (VideoSynced) _ = _js!.InvokeVoidAsync("videoSeek", _video, VideoMs(_t)).AsTask();
+        if (VideoSynced) _ = VideoSeekAsync(VideoMs(_t)).AsTask();
         else { _playBase = _t; _sw.Restart(); }
     }
 
@@ -395,7 +442,7 @@
     {
         _speed = s;
         if (!Playing) return;
-        if (VideoSynced) _ = _js!.InvokeVoidAsync("videoPlay", _video, _speed).AsTask();
+        if (VideoSynced) _ = VideoPlayAsync().AsTask();
         else { _playBase = _t; _sw.Restart(); }
     }
 
@@ -413,8 +460,8 @@
         var withVideo = VideoSynced;
         if (withVideo)
         {
-            await _js!.InvokeVoidAsync("videoSeek", _video, VideoMs(_t));
-            await _js!.InvokeVoidAsync("videoPlay", _video, _speed);
+            await VideoSeekAsync(VideoMs(_t));
+            await VideoPlayAsync();
         }
         else
         {
@@ -427,7 +474,7 @@
             await Task.Delay(16);
             if (cts.IsCancellationRequested || _result is null) break;
             var t = withVideo
-                ? await _js!.InvokeAsync<int>("videoTimeMs", _video) - (_seg?.VideoStart ?? 0)
+                ? await VideoTimeMsAsync() - (_seg?.VideoStart ?? 0)
                 : _playBase + (int)(_sw.Elapsed.TotalMilliseconds * _speed);
             if (cts.IsCancellationRequested) break;
             if (t >= _result.DurationMs) { _t = _result.DurationMs; StopPlay(); }
@@ -442,7 +489,7 @@
         _playCts = null;
         _sw.Stop();
         _videoShown = null; // 멈춘 위치로 영상 프레임을 다시 맞춤
-        if (HasVideo && _js is not null) _ = _js.InvokeVoidAsync("videoPause", _video).AsTask();
+        if (HasVideo && _js is not null) _ = VideoPauseAsync().AsTask();
     }
 
     private void OnKey(KeyboardEventArgs e)
@@ -450,8 +497,8 @@
         switch (e.Key)
         {
             case " ": _ = TogglePlay(); break;
-            case "ArrowLeft": Step(e.ShiftKey ? -1 : -FrameMs); break;
-            case "ArrowRight": Step(e.ShiftKey ? 1 : FrameMs); break;
+            case "ArrowLeft": Step(-FrameMs); break;
+            case "ArrowRight": Step(FrameMs); break;
             case "Home": Seek(0); break;
             case "End": Seek(_result?.DurationMs ?? 0); break;
         }
@@ -460,7 +507,6 @@
     public async ValueTask DisposeAsync()
     {
         StopPlay();
-        _self?.Dispose();
         if (_js is not null)
         {
             try { await _js.DisposeAsync(); }

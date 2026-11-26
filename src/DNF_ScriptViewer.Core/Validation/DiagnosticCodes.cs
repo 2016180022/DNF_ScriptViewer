@@ -85,6 +85,7 @@ public static class DiagnosticCodes
         ["RUN003"] = "데이터 값 계산 불가",
         ["RUN004"] = "입력 시퀀스 없음",
         ["RUN005"] = "빈 Value 건너뜀",
+        ["RUN006"] = "구간 끝 뒤에 남은 타격",
     };
 
     public static string Describe(string code) => Descriptions.TryGetValue(code, out var d) ? d : code;

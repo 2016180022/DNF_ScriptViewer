@@ -1,5 +1,13 @@
 /* ===== DNF_ScriptViewer: 타임라인 뷰어 ===== */
-.viewer { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; font-size: 13px; color: #222; }
+/* 화면 높이 꽉 채우기: 상단 바는 내용 크기, 나머지는 높이 비율(위쪽 48 : 타임라인 33 : 디버그 창 19)로 나눔.
+   글자 크기는 그대로, 각 패널 안 내용이 스크롤. 디버그 창을 닫으면 그 몫은 위쪽·타임라인이 같은 비율로 나눔.
+   패널 최소 높이보다 창이 낮으면 페이지(viewer) 안에서 스크롤 */
+.viewer { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; font-size: 13px; color: #222;
+          box-sizing: border-box; height: 100vh; overflow: auto; }
+.viewer > .topbar { flex: none; }
+.viewer > .upper { flex: 48 1 0; min-height: 180px; }
+.viewer > .play-area { flex: 33 1 0; min-height: 150px; display: flex; flex-direction: column; }
+.viewer > .debug { flex: 19 1 0; min-height: 90px; display: flex; flex-direction: column; }
 .viewer button { font: inherit; padding: 2px 8px; border: 1px solid #bbb; background: #fff; border-radius: 4px; cursor: pointer; }
 .viewer button:hover { background: #f2f2f2; }
 .viewer button.on { background: #1b6ec2; border-color: #1b6ec2; color: #fff; }
@@ -18,12 +26,14 @@
 .data-source.warn { color: #c00; }
 
 /* 위: 영상 자리·변수 값 | 오른쪽 탭 */
-.upper { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; }
-.left-col { display: flex; flex-direction: column; gap: 8px; }
-.stage { position: relative; min-height: 200px; border: 1px solid #ccc; border-radius: 6px; background: #fafafa; overflow: hidden; }
-.stage-video { display: none; width: 100%; max-height: 520px; background: #000; }
+.upper { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 8px; }
+.left-col { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+/* 영상 자리: 왼쪽 칸에서 영상 바·변수 값을 뺀 높이를 모두 씀 (영상은 비율을 유지한 채 칸에 맞춤) */
+.stage { position: relative; flex: 1 1 0; min-height: 80px; border: 1px solid #ccc; border-radius: 6px; background: #fafafa; overflow: hidden; }
+.stage-video { display: none; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .stage.has-video .stage-video { display: block; }
-.stage-empty { height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.stage-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.video-bar, .left-col > .vars { flex: none; }
 .stage-overlay { position: absolute; top: 6px; left: 6px; display: flex; gap: 10px; padding: 2px 8px; border-radius: 4px;
                  background: rgba(0, 0, 0, 0.6); color: #fff; font-family: Consolas, monospace; font-size: 13px; pointer-events: none; }
 .video-bar { display: flex; align-items: center; gap: 8px; color: #555; }
@@ -44,7 +54,8 @@
 .side-body.placeholder, .side-body .placeholder { color: #777; padding: 12px 4px; }
 
 /* 오른쪽 탭 공통: 현재 액션 머리줄 */
-.side { display: flex; flex-direction: column; min-height: 0; max-height: 640px; }
+/* 높이는 위쪽 영역(창 높이 비율)을 따름: 액션이 바뀌어도 아래 타임라인이 오르내리지 않음 (내용이 길면 탭 안에서 스크롤) */
+.side { display: flex; flex-direction: column; min-height: 0; }
 .side-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .probe-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 2px 4px 4px; font-family: Consolas, "Malgun Gothic", monospace; }
 .probe-head .exit { color: #8a3b00; }
@@ -160,19 +171,20 @@
 /* 재생 바 */
 .play-area { outline: none; border: 1px solid #ccc; border-radius: 6px; padding: 6px 8px; }
 .play-area:focus { border-color: #1b6ec2; }
-.playbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.playbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
 .playbar .play { min-width: 72px; }
 .playbar .time { font-family: Consolas, monospace; margin: 0 8px; }
 .playbar .group { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: #555; }
 
 /* 선택한 액션 */
-.sel-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; padding: 3px 8px;
+.sel-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; padding: 3px 8px;
            border: 1px solid #e0b400; border-radius: 4px; background: #fff8d6; font-family: Consolas, "Malgun Gothic", monospace; }
 .sel-bar .sel-diff { font-size: 15px; color: #8a5a00; }
 .sel-bar .muted { color: #777; }
 
 /* 타임라인 (끌어도 글자가 선택되지 않게) */
-.tl { display: flex; border-top: 1px solid #e5e5e5; user-select: none; }
+/* 트랙이 칸보다 많으면 세로 스크롤 (트랙 이름 칸과 그림이 같이 움직임) */
+.tl { display: flex; align-items: flex-start; flex: 1 1 0; min-height: 0; overflow-y: auto; border-top: 1px solid #e5e5e5; user-select: none; }
 .tl-scrub { position: absolute; top: 0; left: 0; right: 0; cursor: ew-resize; touch-action: none; }
 .tl-scrub:hover { background: rgba(27, 110, 194, 0.08); }
 .it.bar.state { cursor: pointer; }
@@ -210,9 +222,9 @@
 
 /* 디버그 창 */
 .debug { border: 1px solid #ccc; border-radius: 6px; }
-.debug-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid #ddd; }
+.debug-tabs { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid #ddd; }
 .debug-tabs .opt { margin-left: 8px; color: #555; }
-.debug-body { height: 220px; overflow-y: auto; padding: 2px 0; }
+.debug-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 2px 0; }
 .drow { display: flex; gap: 10px; height: 22px; line-height: 22px; padding: 0 8px; cursor: pointer; white-space: nowrap; }
 .drow:hover { background: #eef4fb; }
 .drow.nolink { cursor: default; }

@@ -28,20 +28,39 @@ public sealed class TimelineModel
     public required List<TlRow> Rows { get; init; }
 
     /// <param name="showDelay">true면 입력을 녹화 시각에 찍고 입력 지연만큼 꼬리 표시, false(기본)면 런타임이 입력을 받은 시각에 찍음</param>
-    public static TimelineModel Build(DataSet set, SegmentResult r, InputSequence? input, bool showDelay = false) => new()
+    public static TimelineModel Build(DataSet set, SegmentResult r, InputSequence? input, bool showDelay = false)
     {
-        Duration = r.DurationMs,
-        Rows = new List<TlRow>
+        var d = r.DurationMs;
+        var rows = new List<TlRow>
         {
             MarkRow(r),
             StateRow(set, r),
             InputRow(r, input, showDelay),
             ObjectRow(r),
             HitRow(r),
-            BuffRow("버프 (플레이어)", r.Buffs.Where(b => b.Target == BuffTarget.Player), r.DurationMs),
-            BuffRow("상태 이상 (허수아비)", r.Buffs.Where(b => b.Target == BuffTarget.Enemy), r.DurationMs),
-        },
-    };
+            BuffRow("버프 (플레이어)", r.Buffs.Where(b => b.Target == BuffTarget.Player), d),
+            BuffRow("상태 이상 (허수아비)", r.Buffs.Where(b => b.Target == BuffTarget.Enemy), d),
+        };
+        return new() { Duration = d, Rows = rows.Select(row => ClipRow(row, d)).ToList() };
+    }
+
+    /// <summary>
+    /// 구간 끝을 넘는 그림을 자름 — 타임라인이 구간 길이보다 물리적으로 길어지지 않게.
+    /// 끝을 넘는 막대는 구간 끝까지만 그리고 툴팁에 표시, 구간 끝 뒤에 시작하는 요소는 그리지 않음.
+    /// 남은 버프·상태 이상은 잘라도 되고, 남은 타격은 런타임이 경고(RUN006)
+    /// </summary>
+    private static TlRow ClipRow(TlRow row, int duration)
+    {
+        var items = new List<TlItem>(row.Items.Count);
+        foreach (var it in row.Items)
+        {
+            if (it.Start > duration) continue;
+            items.Add(it.End > duration
+                ? it with { End = duration, Tip = $"{it.Tip} · 구간 끝 {duration}ms에서 자름" }
+                : it);
+        }
+        return row with { Items = items };
+    }
 
     // 원작 Mark 시각에 세로선, 라벨은 상태 이름과 차이(시뮬레이션 - 원작). 라벨이 겹치지 않게 두 줄을 번갈아 씀
     private static TlRow MarkRow(SegmentResult r)

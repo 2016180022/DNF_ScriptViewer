@@ -202,6 +202,7 @@ internal sealed class Sim : IEvalHost
     {
         _t = _duration;
         CloseState();
+        WarnLeftoverHits();
         foreach (var p in _presses.Where(p => !p.Done))
             _r.Inputs.Add(new InputUse(p.Time, p.E.Command, InputResult.Unused, null, p.E.Src, null, p.E.IsEvent));
         _r.Inputs.Sort((x, y) => x.PressTime.CompareTo(y.PressTime));
@@ -223,6 +224,27 @@ internal sealed class Sim : IEvalHost
             _r.Marks.Add(new MarkCompare(m, sim));
         }
     }
+
+    /// <summary>
+    /// 구간 끝 뒤로 예약된 타격은 계산하지 않음 → BuffFrame 줄마다 경고 1개 (횟수·시각 범위).
+    /// 버프·상태 이상은 구간 끝에서 잘라도 되므로 경고하지 않음
+    /// </summary>
+    private void WarnLeftoverHits()
+    {
+        foreach (var g in _pending.Where(h => h.Time > _duration && IsAttack(h)).GroupBy(h => h.Src))
+        {
+            var times = g.Select(h => h.Time).OrderBy(t => t).ToList();
+            var range = times.Count == 1 ? $"{times[0]}ms" : $"{times[0]}~{times[^1]}ms";
+            _r.Warnings.Warn("RUN006", g.Key,
+                $"구간 끝({_duration}ms) 뒤에 타격 {times.Count}회({range})가 남아 계산하지 않음 — 구간 길이 확인");
+        }
+    }
+
+    /// <summary>예약된 효과가 적용될 타격(Attack)인지 — Fire와 같은 데이터 링크 풀이, 경고 없이</summary>
+    private bool IsAttack(PendingHit h) =>
+        _skills.Skill(h.SkillKey) is { } s && h.Index < s.BuffKeys.Count
+        && _set.BuffInfo?.Buffs.GetValueOrDefault(s.BuffKeys[h.Index]) is { BuffType: BuffType.Attack } b
+        && _skills.BuffCondition(b) == true;
 
     // ---------- 상태 진입·전이 ----------
 

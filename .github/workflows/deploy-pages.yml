@@ -1,0 +1,55 @@
+# GitHub Pages 배포
+# - 수동 실행(Actions 탭 → Deploy to GitHub Pages → Run workflow)할 때만 배포. master에 커밋해도 자동 배포하지 않음
+# - Release 게시물을 그대로 올림 (툴 데이터 Data/ 포함, 확인용 테스트 입력 제외). 영상은 배포물에 넣지 않음
+name: Deploy to GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish (Release)
+        run: dotnet publish src/DNF_ScriptViewer.Web -c Release -o out
+
+      - name: Prepare for GitHub Pages
+        run: |
+          # 사이트가 하위 경로(/저장소 이름/)에서 열리므로 base href를 바꿈 (로컬 실행용 index.html은 "/" 그대로)
+          sed -i 's|<base href="/" />|<base href="/${{ github.event.repository.name }}/" />|' out/wwwroot/index.html
+          grep -q '<base href="/${{ github.event.repository.name }}/" />' out/wwwroot/index.html
+          # 새로고침·주소 직접 입력(/check 등)도 앱이 받도록 404 페이지를 index.html과 같게
+          cp out/wwwroot/index.html out/wwwroot/404.html
+          # _framework 폴더를 그대로 내보내도록 Jekyll 처리를 끔
+          touch out/wwwroot/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

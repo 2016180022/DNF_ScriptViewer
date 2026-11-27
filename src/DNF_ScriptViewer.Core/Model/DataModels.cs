@@ -103,12 +103,21 @@ public sealed record StartVariable(string Name, string Value, SourceRef Src);
 /// <summary>원작 측정값 — 구간 시작 기준 ms, 상태 변경만</summary>
 public sealed record MarkDef(int? Time, string State, SourceRef Src);
 
+/// <summary>
+/// 구간. 영상이 있으면 길이 = VideoEnd − VideoStart, 영상이 없는 구간(Video 생략)은 Duration 속성으로 길이를 적음
+/// </summary>
 public sealed record SegmentDef(string Name, int? Order, string Combo, string Video,
-    int? VideoStart, int? VideoEnd, string Input,
+    int? VideoStart, int? VideoEnd, int? Duration, string Input,
     IReadOnlyList<SkillSetting> Settings, string StartState, IReadOnlyList<StartVariable> StartVariables,
     IReadOnlyList<MarkDef> Marks, SourceRef Src)
 {
-    public int? DurationMs => VideoStart is int s && VideoEnd is int e ? e - s : null;
+    /// <summary>원작 녹화가 있는 구간 (Video 지정)</summary>
+    public bool HasVideo => Video.Length > 0;
+
+    /// <summary>구간 길이(ms) 원본 하나: 영상이 있으면 VideoEnd − VideoStart, 없으면 Duration. 둘 다 없으면 null</summary>
+    public int? DurationMs => HasVideo
+        ? (VideoStart is int s && VideoEnd is int e ? e - s : null)
+        : Duration;
 }
 
 public sealed class SegmentsData

@@ -1,25 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  DNF_ScriptViewer - 구간 정의 (2026-11-18 초안 → 2026-11-23 최종본 녹화 기준으로 다시 측정)
-  - 구간 = 연계 묶음 × 세팅마다 끊지 않고 찍은 테이크 하나
-  - VideoStart / VideoEnd: 영상 시작 기준 ms
-  - Mark Time: 구간 시작(VideoStart) 기준 ms, 상태 변경만 기록
-  - DefaultSetting: 모든 구간에 적용. 구간의 Setting이 있으면 그쪽이 우선. 적지 않은 스킬은 VP 0
-  - Skill은 SkillInfo.xml의 SkillKey
+  DNF_ScriptViewer - 구간 정의 (Segments)
 
+  ============================== 1. 문서 안내 ==============================
+  - 구간 = 연계 묶음 × 세팅마다 끊지 않고 찍은 테이크 하나 (+ 입력 시퀀스·세팅·시작 상태와 변수·Mark)
+  - 파일 순서: 영상 → 공통 세팅 → 원작 재현 구간(연계 1~6, 원작 녹화 있음) → 개선안 구간(연계 7.1~8, 원작 녹화 없음)
+  - 개선안·신규 스킬(SkillInfo 890~)은 DefaultSetting에 넣지 않고 개선안 구간의 Setting에서만 켬
+
+  ============================== 2. 작성 양식 ==============================
+  [Video] <Video Id Source InputDelay /> : Source = youtube:영상 ID, InputDelay = 녹화의 키 입력 표시보다 캐릭터가 늦게 반응하는 시간(ms)
+  [DefaultSetting · Setting] <DefaultSetting Skill Level VP /> : DefaultSetting은 모든 구간에 적용, 구간 안의 Setting이 있으면 그쪽이 우선.
+    Skill은 SkillInfo.xml의 SkillKey. 적지 않은 스킬은 VP 0
+  [Segment] <Segment Name Order Combo Video VideoStart VideoEnd Duration Input>
+  - VideoStart / VideoEnd: 영상 시작 기준 ms
+  - 구간 길이: 영상이 있으면 VideoEnd − VideoStart. 원작 녹화가 없는 개선안 구간(연계 7부터)은 Video·VideoStart·VideoEnd를 적지 않고 Duration(ms)으로
+  [Start] <Start State> 안에 <Variable Name Value /> : 구간 시작 상태와 변수값
+  [Mark] <Mark Time State /> : 원작에서 잰 상태 변경 시각. Time은 구간 시작(VideoStart) 기준 ms, 상태 변경만 기록
+  [측정 기준]
   - 구간 시작은 첫 입력 30프레임(500ms) 전, 끝은 마지막 Idle 복귀 30프레임 뒤
   - Mark는 60fps 최종본에서 캐릭터 자세가 처음 바뀐 프레임 (±1프레임, 약 17ms).
     "(가려짐)" 주석이 붙은 Mark는 스킬 이펙트에 가려 앞뒤 프레임으로 추정한 값 (±3~5프레임)
-  [주의] 류탄 보유 스택(*Stock) 시작값은 영상에서 읽지 못해 임시로 3. 측정 필요
+  - 류탄 보유 스택(*Stock) 시작값은 3
+
+  ============================== 4. 뷰어·런타임 동작 ==============================
+  - 런타임은 입력 시퀀스 시각 + InputDelay에 입력을 받음. 영상이 없는 구간은 입력 지연 0ms, Mark 없음
+
+  ============================== 5. 설계 결정과 변경 이유 ==============================
+  - (2026-11-18) 초안 → (2026-11-23) 최종본 녹화 기준으로 다시 측정
 -->
 <Segments>
 
+  <!-- ===================== 영상 ===================== -->
+
   <!-- InputDelay: 녹화의 키 입력 표시보다 게임 캐릭터가 늦게 반응하는 시간(ms). 런타임은 입력 시퀀스 시각 + 이 값에 입력을 받음
        (최종본에서 입력 직후 상태 변경(점프·투척 등)의 차이가 1~3프레임, 평균 약 2프레임) -->
-  <!-- Source: 원작 녹화 최종본을 유튜브에 일부 공개로 올린 영상 (© NEXON Korea / NEOPLE, 던전앤파이터). 뷰어는 로컬 파일을 열지 않았을 때 이 영상을 열람용으로 맞춰 재생 -->
+  <!-- Source: 원작 녹화 최종본을 유튜브에 일부 공개로 올린 영상 (© NEXON Korea / NEOPLE, 던전앤파이터). 뷰어는 이 영상을 구간 시각(VideoStart 기준)에 맞춰 재생 -->
   <Video Id="main" Source="youtube:L-WIn3dBlJo" InputDelay="33" />
 
-  <!-- 모든 구간 공통 세팅 -->
+  <!-- ===================== 공통 세팅 (모든 구간) ===================== -->
   <!-- Level = 시연 캐릭터의 습득 스킬 레벨(네오플 API 캐릭터 스킬 조회) + 칭호의 1~100레벨 스킬 +1. 미습득 스킬(관통탄)은 적지 않음 -->
   <!-- VP는 끄는 일이 없는 스킬만 여기에, 구간마다 바뀌는 VP(오픈 파이어)는 구간의 Setting에 -->
   <DefaultSetting Skill="801" Level="49" />
@@ -35,11 +53,12 @@
   <DefaultSetting Skill="813" Level="2" />
   <DefaultSetting Skill="814" Level="11" />
 
+  <!-- ############################## 원작 재현 구간 (원작 녹화 있음) ############################## -->
+
   <!-- 연계 1: 지상 평타 7타, 지상 섬광·빙결 한 개씩 -->
   <Segment Name="연계 1 지상 평타·류탄" Order="1" Combo="combo_1" Video="main"
            VideoStart="517" VideoEnd="6250" Input="Input/combo_1.xml">
     <Start State="Idle">
-      <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
       <Variable Name="FlashStock" Value="3" />
       <Variable Name="IceStock" Value="3" />
@@ -47,7 +66,7 @@
       <Variable Name="IceCount" Value="0" />
     </Start>
     <Mark Time="0"    State="Idle" />
-    <Mark Time="516"  State="GroundAttackStart" />   <!-- 총 꺼내는 1타 (2026-11-23 GroundAttackStart 추가). 2타 GroundAttack 진입 시각은 측정 대기 -->
+    <Mark Time="516"  State="GroundAttackStart" />   <!-- 총 꺼내는 1타 (2026-11-23 GroundAttackStart 추가). -->
     <Mark Time="1650" State="GroundAttack_Finish" />
     <Mark Time="2133" State="Idle" />
     <Mark Time="3283" State="Flash_Ground" />
@@ -60,7 +79,6 @@
   <Segment Name="연계 2 공중 평타·류탄" Order="2" Combo="combo_2" Video="main"
            VideoStart="8667" VideoEnd="19283" Input="Input/combo_2.xml">
     <Start State="Idle">
-      <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
       <Variable Name="FlashStock" Value="3" />
       <Variable Name="IceStock" Value="3" />
@@ -92,7 +110,6 @@
   <Segment Name="연계 3 강화 류탄·니트로 착지" Order="3" Combo="combo_3" Video="main"
            VideoStart="21183" VideoEnd="41167" Input="Input/combo_3.xml">
     <Start State="Idle">
-      <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
       <Variable Name="FlashStock" Value="3" />
       <Variable Name="IceStock" Value="3" />
@@ -128,7 +145,6 @@
   <Segment Name="연계 4 오픈 파이어" Order="4" Combo="combo_4" Video="main"
            VideoStart="46917" VideoEnd="51567" Input="Input/combo_4.xml">
     <Start State="Idle">
-      <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
       <Variable Name="FlashStock" Value="3" />
       <Variable Name="IceStock" Value="3" />
@@ -154,7 +170,6 @@
            VideoStart="57267" VideoEnd="62667" Input="Input/combo_5.xml">
     <Setting Skill="805" VP="1" />
     <Start State="Idle">
-      <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
       <Variable Name="FlashStock" Value="3" />
       <Variable Name="IceStock" Value="3" />
@@ -174,11 +189,10 @@
     <Mark Time="3200" State="Idle" />
   </Segment>
 
-  <!-- 연계 6: 점프 → 스탠바이 레디 시전 → 빙결 키 꾹 누르기로 연속 투척 → 지속 시간 종료 시 피니시 → 착지 (최종본: 빙결만) -->
+  <!-- 연계 6: 점프 → 스탠바이 레디 시전 → 빙결 키 꾹 누르기로 연속 투척 → 지속 시간 종료 시 피니시 → 착지 -->
   <Segment Name="연계 6 스탠바이 레디" Order="6" Combo="combo_6" Video="main"
            VideoStart="65817" VideoEnd="72167" Input="Input/combo_6.xml">
     <Start State="Idle">
-      <Variable Name="Height" Value="0" />
       <Variable Name="NitroStock" Value="8" />
       <Variable Name="FlashStock" Value="3" />
       <Variable Name="IceStock" Value="3" />
@@ -196,6 +210,50 @@
     <Mark Time="4417" State="Landing" />
     <Mark Time="4533" State="Crouch" />
     <Mark Time="4633" State="Idle" />
+  </Segment>
+
+  <!-- ############################## 개선안 구간 (원작 녹화 없음) ############################## -->
+  <!-- 길이는 Duration. 비교할 원작 연계와 같은 길이로 두어 타임라인을 같은 축척으로 비교 (연계 5 = 5400ms, 연계 6 = 6350ms) -->
+
+  <!-- 연계 7.1: 류탄 속도 증가·딜레이 감소(890)로 연계 5(오픈 파이어 VP1)를 다시 진행 — 입력·길이·시작값은 연계 5와 같음 -->
+  <Segment Name="연계 7.1 오픈 파이어 VP1 (류탄 속도 증가·딜레이 감소)" Order="7" Combo="combo_7_1" Duration="5400" Input="Input/combo_7_1.xml">
+    <Setting Skill="805" VP="1" />
+    <Setting Skill="890" Level="1" />
+    <Start State="Idle">   <!-- 연계 5 시작값과 같음 -->
+      <Variable Name="NitroStock" Value="8" />
+      <Variable Name="FlashStock" Value="3" />
+      <Variable Name="IceStock" Value="3" />
+      <Variable Name="BurstStock" Value="3" />
+      <Variable Name="PhotonStock" Value="3" />
+      <Variable Name="FlashCount" Value="0" />
+      <Variable Name="IceCount" Value="0" />
+    </Start>
+  </Segment>
+
+  <!-- 연계 7.2: 류탄 속도 증가·딜레이 감소(890)로 연계 6(스탠바이 레디)을 다시 진행 — 입력·길이·시작값은 연계 6과 같음 -->
+  <Segment Name="연계 7.2 스탠바이 레디 (류탄 속도 증가·딜레이 감소)" Order="8" Combo="combo_7_2" Duration="6350" Input="Input/combo_7_2.xml">
+    <Setting Skill="890" Level="1" />
+    <Start State="Idle">   <!-- 연계 6 시작값과 같음 -->
+      <Variable Name="NitroStock" Value="8" />
+      <Variable Name="FlashStock" Value="3" />
+      <Variable Name="IceStock" Value="3" />
+      <Variable Name="FlashCount" Value="0" />
+      <Variable Name="IceCount" Value="0" />
+      <Variable Name="StandbyReady_FinishAttack" Value="False" />
+    </Start>
+  </Segment>
+
+  <!-- 연계 8: 연막류탄(891) — 연계 6(스탠바이 레디) 도중 연막류탄으로 무적 유지. 입력은 연계 6 + 연막류탄 1회, 길이·시작값은 연계 6과 같음 -->
+  <Segment Name="연계 8 스탠바이 레디 (연막류탄)" Order="9" Combo="combo_8" Duration="6350" Input="Input/combo_8.xml">
+    <Setting Skill="891" Level="1" />
+    <Start State="Idle">   <!-- 연계 6 시작값과 같음 -->
+      <Variable Name="NitroStock" Value="8" />
+      <Variable Name="FlashStock" Value="3" />
+      <Variable Name="IceStock" Value="3" />
+      <Variable Name="FlashCount" Value="0" />
+      <Variable Name="IceCount" Value="0" />
+      <Variable Name="StandbyReady_FinishAttack" Value="False" />
+    </Start>
   </Segment>
 
 </Segments>

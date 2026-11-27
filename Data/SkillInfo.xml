@@ -1,17 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   DNF_ScriptViewer - 스핏파이어(여) SkillInfo
+
+  ============================== 1. 문서 안내 ==============================
+  - 스킬마다 설명·레벨별 수치·VP(개화)·연결된 버프를 정의. 수치의 원본은 이 파일 하나 (BuffInfo·ActionScript는 getSkillValue 등으로 참조)
   - 원본: Neople Open API 스킬 상세 정보 (조회일 2026-11-19). 처음 생성은 스크립트로 했고, 이후 직접 수정 가능 (생성 스크립트는 API 값 일치 검사용)
-  - SkillKey: 프로젝트 스킬 키 (ActionScript에서 그대로 사용, VP 조건 SkillLearned(키 × 100 + VP)). ApiSkillId: API 스킬 코드 (프로젝트 전용 스킬은 Source="Project")
-  - LevelInfo: Base = 1레벨 값, Grows = 레벨당 증가량. 레벨 L의 값 = Base + Grows × (L - 1) (1레벨 값이 정수인 항목은 반올림)
-    MaxError = 모든 레벨에서 위 식과 API 실제 값의 최대 차이 (1 이하면 반올림 차이)
-  - LevelInfo Variant: Base = 기본(VP 0), V1·V2 = VP 선택 시 (Evolution Type과 같은 번호). V1·V2에는 VP로 바뀌거나 새로 생기는 값만 적고,
-    없는 값은 Base 값을 씀 (getSkillValue·getSkillCoolTime은 구간 세팅의 VP 기준). OptionDesc는 그 VP의 인게임 툴팁
-  - CoolTime·CastingTime은 ms. OptionValue는 API 원본 단위 (OptionDesc의 {valueN} 참고)
-  - 사용 레벨은 Segments.xml의 DefaultSetting Level (캐릭터 습득 레벨 + 칭호 스킬 레벨 +1)
+  - 파일 순서: 원작 재현(스킬 키 800~) → 개선안·신규 스킬(890~, 프로젝트 전용)
+  - 섹터: 개선안·신규 스킬은 Segments의 DefaultSetting에 넣지 않고 개선안 구간의 Setting에서만 켬
+    → 원작 액션 안의 개선 줄은 SkillLearned(개선안 스킬 키) 조건이라 원작 재현 구간에서는 실행되지 않음
+
+  ============================== 2. 작성 양식 ==============================
+  [Skill] <Skill SkillKey ApiSkillId Name Type MaxLevel RequiredLevel RequiredLevelRange BuffKey>
+  - SkillKey: 프로젝트 스킬 키 (ActionScript에서 그대로 사용). ApiSkillId: API 스킬 코드 (프로젝트 전용 스킬은 대신 Source="Project")
   - BuffKey: BuffInfo.xml의 BuffKey 목록. ActionScript BuffFrame의 BuffIndex가 이 목록의 순번 (0부터)
+  [LevelInfo] <LevelInfo Variant OptionDesc MaxError> 안에 <Base /> · <Grows /> · <Row Level />
+  - Base = 1레벨 값, Grows = 레벨당 증가량. 레벨 L의 값 = Base + Grows × (L - 1) (1레벨 값이 정수인 항목은 반올림)
+  - MaxError = 모든 레벨에서 위 식과 API 실제 값의 최대 차이 (1 이하면 반올림 차이)
+  - Variant: Base = 기본(VP 0), V1·V2 = VP 선택 시 (Evolution Type과 같은 번호). V1·V2에는 VP로 바뀌거나 새로 생기는 값만 적고,
+    없는 값은 Base 값을 씀. OptionDesc는 그 VP의 인게임 툴팁
+  - CoolTime·CastingTime은 ms. ValueN은 API 원본 단위 (OptionDesc의 {valueN} 참고)
+
+  ============================== 3. 데이터 키 ==============================
+  - 스킬 키 목록은 ActionScript.xml 머리 주석 3장. VP 조건은 SkillLearned(스킬 키 × 100 + VP)
+
+  ============================== 4. 뷰어·런타임 동작 ==============================
+  - 사용 레벨은 Segments.xml의 DefaultSetting Level (캐릭터 습득 레벨 + 칭호 스킬 레벨 +1)
+  - getSkillValue·getSkillCoolTime은 구간 세팅의 VP 기준 (그 VP의 Variant에 있는 값이면 Variant, 없으면 Base)
 -->
 <SkillInfo>
+
+  <!-- ############################## 원작 재현: 스핏파이어(여) ############################## -->
 
   <!-- 프로젝트 전용: 스핏파이어 기본 공격 (API에 없는 항목). 기본 공격 피해는 100% (프레이야는 독립 공격력 캐릭터라 공격력 100과 같음) -->
   <Skill SkillKey="800" Source="Project" Name="스핏파이어 기본 공격" Type="basic" MaxLevel="1" RequiredLevel="1" RequiredLevelRange="" BuffKey="800001, 800002">
@@ -199,6 +217,32 @@
     <LevelInfo Variant="Base" OptionDesc="공격력 증가율 : {value1}%" MaxError="0">
       <Base ConsumeMp="Null" CoolTime="Null" CastingTime="Null" Value1="10" />
       <Grows Value1="10" />
+    </LevelInfo>
+  </Skill>
+
+  <!-- ############################## 개선안·신규 스킬 (프로젝트 전용) ############################## -->
+  <!-- 원작에 없는 제안 스킬. Source="Project", 개선안 구간(연계 7·8)의 Setting에서만 Level="1"로 켬 -->
+
+  <!-- ===================== 개선안 ===================== -->
+
+  <!-- 류탄 속도 증가·딜레이 감소: 기존 류탄 액션·오브젝트에 SkillLearned(890) 조건의 줄을 추가.
+       적용 값(ImpactDelay·강화 류탄 StartTime)은 ActionScript의 개선 줄이 원본 — 여기에는 수치를 다시 적지 않음 -->
+  <Skill SkillKey="890" Source="Project" Name="류탄 속도 증가·딜레이 감소" Type="passive" MaxLevel="1" RequiredLevel="1" RequiredLevelRange="" BuffKey="">
+    <Desc>류탄 투척 속도 50% 증가.&#10;강화 섬광류탄·강화 빙결류탄의 류탄 전개 딜레이 삭제 (충돌 즉시 지속 공격 시작)&#10;(G-14 파열류탄, G-35L 섬광류탄, G-18C 빙결류탄, 오픈 파이어 VP1의 광자류탄 투척 포함)</Desc>
+    <LevelInfo Variant="Base" OptionDesc="류탄 투척 속도 1.5배&#10;강화 류탄 전개 딜레이 제거" MaxError="0">
+      <Base ConsumeMp="Null" CoolTime="Null" CastingTime="Null" />
+      <Grows />
+    </LevelInfo>
+  </Skill>
+
+  <!-- ===================== 신규 스킬 ===================== -->
+
+  <!-- 바로 아래로 연막류탄을 투척해, 자신에게 무적 버프 부여. 모든 액션을 슈퍼캔슬해 사용, 공중에서는 니트로 모터 1스택 소모. -->
+  <Skill SkillKey="891" Source="Project" Name="연막류탄" Type="active" MaxLevel="1" RequiredLevel="1" RequiredLevelRange="" BuffKey="891001">
+    <Desc>발밑으로 연막류탄을 투척하여 모습을 감춰, 짧은 시간 동안 무적 상태가 된다.&#10;모든 액션 도중 캔슬하여 사용할 수 있으며, 공중에서 사용하면 니트로 모터 스택을 1 소모한다.</Desc>
+    <LevelInfo Variant="Base" OptionDesc="무적 지속 시간 : {value1}초" MaxError="0">
+      <Base ConsumeMp="500" CoolTime="5000" CastingTime="500" Value1="1" />
+      <Grows />
     </LevelInfo>
   </Skill>
 

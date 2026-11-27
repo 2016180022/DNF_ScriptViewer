@@ -130,7 +130,8 @@ public static class SegmentsLoader
                 diag.Warn("SEG000", c.Src(file), $"Segment 안의 알 수 없는 요소 <{c.Name.LocalName}>");
 
         return new SegmentDef(e.Str("Name"), e.Int("Order", file, diag, "SEG010"), e.Str("Combo"), e.Str("Video"),
-            e.Int("VideoStart", file, diag, "SEG010"), e.Int("VideoEnd", file, diag, "SEG010"), e.Str("Input"),
+            e.Int("VideoStart", file, diag, "SEG010"), e.Int("VideoEnd", file, diag, "SEG010"),
+            e.Int("Duration", file, diag, "SEG010"), e.Str("Input"),
             e.Elements("Setting").Select(s => Setting(s, file, diag)).ToList(),
             start?.Str("State") ?? "", startVars,
             e.Elements("Mark").Select(m => new MarkDef(m.Int("Time", file, diag, "SEG010"), m.Str("State"), m.Src(file))).ToList(),

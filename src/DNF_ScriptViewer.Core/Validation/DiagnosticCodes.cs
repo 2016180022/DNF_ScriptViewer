@@ -59,7 +59,7 @@ public static class DiagnosticCodes
 
         ["SEG000"] = "Segments 알 수 없는 요소",
         ["SEG001"] = "없는 영상 Id",
-        ["SEG002"] = "VideoStart·VideoEnd",
+        ["SEG002"] = "구간 길이 (VideoStart·VideoEnd·Duration)",
         ["SEG003"] = "세팅 오류 (스킬·레벨·VP)",
         ["SEG004"] = "시작 State",
         ["SEG005"] = "시작 변수 이름",

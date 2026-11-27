@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  DNF_ScriptViewer - 스핏파이어(여) BuffInfo (2026-11-19)
+  DNF_ScriptViewer - 스핏파이어(여) BuffInfo
+
+  ============================== 1. 문서 안내 ==============================
+  - 공격 피해·상태 이상·지속 버프·패시브 공격력 증가·류탄 장전을 정의 (2026-11-19)
   - 데이터 링크: ActionScript BuffFrame(SkillKey, BuffIndex) → SkillInfo의 BuffKey 목록 중 BuffIndex번째 → 여기 Buff
   - 수치 원본은 SkillInfo 하나. 여기서는 값을 다시 적지 않고 getSkillValue(스킬 키, N) = 사용 레벨의 {valueN}으로 참조
-    (사용 레벨은 Segments DefaultSetting Level, 증가량이 일정하지 않은 스킬은 SkillInfo의 Row 값 사용)
-  - 패시브 공격력 증가(BuffEdit)는 데미지 계산에 반영 (액션 차트에는 영향 없음). 스킬 강화(Enhancement)는 적용하지 않음
-  - BuffKey: 스킬 키 × 1000 + 순번 (Ex. 801001). 공용 상태 이상은 2000번대 (레퍼런스와 같은 방식)
+  - 파일 순서: 원작 재현(공용 상태 이상 → 기본 공격 → 류탄 → 오픈 파이어 → 스탠바이-레디 → 탄 버프 → 패시브 공격력 증가) → 개선안·신규 스킬
+  - 섹터: 개선안·신규 스킬(프로젝트 전용, SkillInfo 890~의 버프)은 개선안 구간의 Setting에서 그 스킬을 켰을 때만 쓰임
 
+  ============================== 2. 작성 양식 ==============================
   [속성]
   BuffKey : 버프 키
   BuffName : 버프 이름
@@ -27,20 +30,29 @@
     Buff     : Param01 = 상태 이름
     BuffEdit : Param01 = 대상 BuffKey 또는 BuffGroup(그룹 ID) 목록(", " 구분), Param02 = 공격력 증가율(%)
     StockRecharge : Param01 = 장전할 캐릭터 변수(ActionScript CharacterVariables), Param02 = 최대 장전수, Param03 = 1발 장전 시간(ms)
-      (스택이 최대보다 적어지는 순간 타이머 시작 → 다 차면 +1, 아직 최대보다 적으면 이어서 다시 시작. 도는 중에 스택이 더 줄어도 타이머는 초기화하지 않음)
 
+  ============================== 3. 데이터 키 ==============================
+  [BuffKey] 스킬 키 × 1000 + 순번 (Ex. 801001). 공용 상태 이상은 2000번대 (레퍼런스와 같은 방식)
   [BuffGroup]
   1 : 타격 버프
   27 : 스핏파이어(여) 전직 계열 액티브 공격 스킬
   40 : 탄 버프 (폭발탄·관통탄)
   100xx : xx레벨에 습득하는 스킬의 공격
   30번대 : 디버프 종류 — 32 감전, 33 빙결
+
+  ============================== 4. 뷰어·런타임 동작 ==============================
+  - 사용 레벨은 Segments DefaultSetting Level. 증가량이 일정하지 않은 스킬은 SkillInfo의 Row 값 사용
+  - 패시브 공격력 증가(BuffEdit)는 데미지 계산에 반영 (액션 차트에는 영향 없음). 스킬 강화(Enhancement)는 적용하지 않음
+  - 류탄 장전(StockRecharge): 스택이 최대보다 적어지는 순간 타이머 시작 → 다 차면 +1, 아직 최대보다 적으면 이어서 다시 시작.
+    도는 중에 스택이 더 줄어도 타이머는 초기화하지 않음
 -->
 <BuffInfo>
 
+  <!-- ############################## 원작 재현: 스핏파이어(여) ############################## -->
+
   <!-- ===================== 공용 상태 이상 ===================== -->
 
-  <!-- 섬광류탄 1번. 감전 피해(대상 감전 스택에 따라 후속 타격에 추가 피해)의 계산 반영 여부는 미정. 강화 류탄 지속 공격 매 틱마다 다시 걸림 (ActionScript 주석: 매 틱 감전 갱신, 스택 추가) -->
+  <!-- 섬광류탄 1번. 감전 추가 피해(대상의 감전 스택에 따라 후속 타격에 더해지는 피해)는 계산에 반영하지 않음. 강화 류탄 지속 공격은 매 틱 다시 걸어 스택이 쌓임 -->
   <Buff BuffKey="2001" BuffName="감전" BuffType="Debuff" BuffGroup="32" SkillKey="801" Remain="getSkillValue(801, 4) * 1000" StackType="Stack" MaxBuffLevel="10"
         Desc="{Remain}초간 감전. 감전 공격력 {Param02}"
         Param01="Shock" Param02="getSkillValue(801, 3)" />
@@ -106,7 +118,7 @@
 
   <!-- ===================== 오픈 파이어 ===================== -->
 
-  <!-- BuffIndex 0을 200ms 간격 6번 (Value2 = 6) -->
+  <!-- BuffIndex 0을 560ms부터 220ms 간격으로 6번 (Value2 = 6). 타격 시각은 ActionScript 오픈 파이어의 BuffIndex 지연 (영상 측정) -->
   <Buff BuffKey="805001" BuffName="오픈 파이어 폭발" BuffType="Attack" BuffGroup="1, 27, 10075" SkillKey="805" Remain="" StackType="None"
         Desc="폭발 공격력 {Param01}% (총 {Param02}회)"
         Param01="getSkillValue(805, 1)" Param02="getSkillValue(805, 2)" />
@@ -116,11 +128,11 @@
   <Buff BuffKey="806001" BuffName="스탠바이-레디 피니시 폭발" BuffType="Attack" BuffGroup="1, 27, 10095" SkillKey="806" Remain="" StackType="None"
         Desc="피니시 폭발 공격력 {Param01}%"
         Param01="getSkillValue(806, 2)" />
-  <!-- @STANDBY_BUFF. 지속 시간 동안 체공·류탄 스택 유지, 끝나면 피니시로 -->
+  <!-- 지속 시간 동안 체공·류탄 스택 유지, 끝나면 피니시로 -->
   <Buff BuffKey="806002" BuffName="스탠바이-레디 지속" BuffType="Buff" BuffGroup="" SkillKey="806" Remain="getSkillValue(806, 1) * 1000" StackType="None"
         Desc="{Remain}초간 공중 폭격 상태"
         Param01="StandbyReady" />
-  <!-- 시전·피니시 때 각각 자신에게 부여. Remain은 임시값(측정 필요) — 비우면 끝나지 않는 버프가 됨 -->
+  <!-- 시전·피니시 때 각각 자신에게 부여. Remain은 영상 측정값 (비우면 끝나지 않는 버프가 됨) -->
   <Buff BuffKey="806003" BuffName="스탠바이-레디 무적" BuffType="Buff" BuffGroup="" SkillKey="806" Remain="1000" StackType="Stack" MaxBuffLevel="1"
         Desc="{Remain}초간 무적" />
 
@@ -129,7 +141,7 @@
   <Buff BuffKey="809001" BuffName="폭발탄 폭발" BuffType="Attack" BuffGroup="1, 10030" SkillKey="809" Remain="" StackType="None"
         Desc="폭발 공격력 {Param01}%"
         Param01="getSkillValue(809, 1)" />
-  <!-- @EXPLOSIVE_BUFF. API 지속 시간 "-" (던전 무제한) -->
+  <!-- API 지속 시간 "-" (던전 무제한) -->
   <Buff BuffKey="809002" BuffName="폭발탄" BuffType="Buff" BuffGroup="40" SkillKey="809" Remain="" StackType="Replace"
         Desc="기본 사격 최초 착탄 시 폭발"
         Param01="ExplosiveBullet" />
@@ -137,7 +149,7 @@
   <Buff BuffKey="810001" BuffName="관통탄 사격" BuffType="Attack" BuffGroup="1, 10030" SkillKey="810" Remain="" StackType="None"
         Desc="공격력 {Param01}%"
         Param01="getSkillValue(810, 1)" />
-  <!-- @PIERCE_BUFF. 관통력·사거리·탄속 증가는 ActionScript 관통탄 AttackFrame 수치로 반영 -->
+  <!-- 관통력·사거리·탄속 증가는 ActionScript 관통탄 AttackFrame 수치로 반영 -->
   <Buff BuffKey="810002" BuffName="관통탄" BuffType="Buff" BuffGroup="40" SkillKey="810" Remain="" StackType="Replace"
         Desc="기본 사격 관통력 {Param02}%·사거리 {Param03}%·탄속 {Param04}% 증가"
         Param01="PierceBullet" Param02="getSkillValue(810, 2)" Param03="getSkillValue(810, 3)" Param04="getSkillValue(810, 4)" />
@@ -167,5 +179,13 @@
   <Buff BuffKey="814001" BuffName="유탄 마스터리 공격력 증가" BuffType="BuffEdit" BuffGroup="" SkillKey="814" Remain="" StackType="None"
         Desc="류탄 공격력 {Param02}% 증가"
         Param01="801001, 801002, 802001, 802002, 803001" Param02="getSkillValue(814, 1) + (SkillLearned(808) ? getSkillValue(808, 2) : 0)" />
+
+  <!-- ############################## 개선안·신규 스킬 (프로젝트 전용) ############################## -->
+
+  <!-- ===================== 연막류탄 (신규 스킬 891) ===================== -->
+
+  <!-- 연막류탄이 터지면 자신에게 부여 (공격 없음). 지속 시간 = SkillInfo 891 Value1(초). 다시 쓰면 지속 시간만 갱신 (스탠바이-레디 무적 806003과 같은 방식) -->
+  <Buff BuffKey="891001" BuffName="연막류탄 무적" BuffType="Buff" BuffGroup="" SkillKey="891" Remain="getSkillValue(891, 1) * 1000" StackType="Stack" MaxBuffLevel="1"
+        Desc="{Remain}초간 무적" />
 
 </BuffInfo>

@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  연계 4 오픈 파이어 — 최종본 녹화의 입력 표시를 프레임 단위(60fps, 약 17ms)로 읽은 입력 시퀀스
-  Time: 구간 시작(Segments.xml VideoStart) 기준 ms. Hold: 200ms 이상 누르고 있던 입력만 (짧게 누른 입력은 생략)
-  입력 표시에 방향키가 없어 Move·Dash 입력은 없음
+  DNF_ScriptViewer - 입력 시퀀스: 연계 4 오픈 파이어
+
+  ============================== 1. 문서 안내 ==============================
+  - 최종본 녹화의 입력 표시를 프레임 단위(60fps, 약 17ms)로 읽은 입력 시퀀스. Segments.xml의 구간 '연계 4 오픈 파이어'이 사용
+
+  ============================== 2. 작성 양식 ==============================
+  - <Input Time Command Hold /> : Time = 구간 시작(Segments.xml VideoStart) 기준 ms. Hold = 200ms 이상 누르고 있던 입력만 (짧게 누른 입력은 생략)
+  - <Event Time Name="Land" /> : 영상에서 잰 착지 시각 (발이 땅에 닿는 시각, Segments의 Landing·NitroLanding Mark와 같은 시각)
+  - 입력 표시에 방향키가 없어 Move·Dash 입력은 없음
 -->
 <InputSequence Name="combo_4">
   <Input Time="500" Command="Jump" />
@@ -11,6 +17,6 @@
   <Input Time="1883" Command="Skill_805" />
   <Input Time="2583" Command="Skill_801" />
   <Input Time="3083" Command="Skill_802" />
-  <!-- 영상 사건: 착지 (발이 땅에 닿는 시각, Segments의 Landing·NitroLanding Mark와 같은 시각). 입력 지연 없음 -->
+  <!-- 영상 사건: 착지 -->
   <Event Time="3917" Name="Land" />
 </InputSequence>

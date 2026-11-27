@@ -459,12 +459,7 @@ public static partial class DataValidator
                 var where = $"구간 '{seg.Name}'";
                 if (seg.Order is int o && !orders.Add(o))
                     _d.Warn("SEG012", seg.Src, $"{where}: Order {o} 중복");
-                if (!videoIds.Contains(seg.Video))
-                    _d.Warn("SEG001", seg.Src, $"{where}: Video \"{seg.Video}\"가 <Video>에 없음");
-                if (seg.VideoStart is null || seg.VideoEnd is null)
-                    _d.Pending("SEG002", seg.Src, $"{where}: VideoStart·VideoEnd 측정 대기");
-                else if (seg.VideoStart >= seg.VideoEnd)
-                    _d.Warn("SEG002", seg.Src, $"{where}: VideoStart({seg.VideoStart}) ≥ VideoEnd({seg.VideoEnd})");
+                CheckSegmentLength(seg, where, videoIds);
 
                 foreach (var s in seg.Settings) CheckSetting(s, $"{where} Setting");
 
@@ -476,6 +471,32 @@ public static partial class DataValidator
                 CheckSegmentStart(seg, where);
                 CheckMarks(seg, where);
             }
+        }
+
+        /// <summary>
+        /// 구간 길이 원본은 하나: 영상이 있는 구간은 VideoStart·VideoEnd, 영상이 없는 구간(Video 생략)은 Duration
+        /// </summary>
+        private void CheckSegmentLength(SegmentDef seg, string where, HashSet<string> videoIds)
+        {
+            if (seg.HasVideo)
+            {
+                if (!videoIds.Contains(seg.Video))
+                    _d.Warn("SEG001", seg.Src, $"{where}: Video \"{seg.Video}\"가 <Video>에 없음");
+                if (seg.VideoStart is null || seg.VideoEnd is null)
+                    _d.Pending("SEG002", seg.Src, $"{where}: VideoStart·VideoEnd 측정 대기");
+                else if (seg.VideoStart >= seg.VideoEnd)
+                    _d.Warn("SEG002", seg.Src, $"{where}: VideoStart({seg.VideoStart}) ≥ VideoEnd({seg.VideoEnd})");
+                if (seg.Duration is not null)
+                    _d.Warn("SEG002", seg.Src, $"{where}: 영상이 있는 구간의 길이는 VideoStart·VideoEnd — Duration({seg.Duration})은 쓰지 않음");
+                return;
+            }
+
+            if (seg.VideoStart is not null || seg.VideoEnd is not null)
+                _d.Warn("SEG002", seg.Src, $"{where}: Video가 없는 구간에 VideoStart·VideoEnd가 있음 — 길이는 Duration으로");
+            if (seg.Duration is null)
+                _d.Pending("SEG002", seg.Src, $"{where}: 영상이 없는 구간의 Duration 측정 대기");
+            else if (seg.Duration <= 0)
+                _d.Warn("SEG002", seg.Src, $"{where}: Duration({seg.Duration})이 0 이하");
         }
 
         private void CheckSetting(SkillSetting s, string where)

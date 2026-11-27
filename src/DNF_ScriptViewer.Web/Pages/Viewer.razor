@@ -87,6 +87,10 @@
                     {
                         <span class="warn">@_ytError</span>
                     }
+                    @if (_seg is { HasVideo: false })
+                    {
+                        <span>원작 녹화 없는 구간 · 길이 Duration @(_seg.Duration?.ToString() ?? "-") ms</span>
+                    }
                     @if (HasVideo && _seg?.VideoStart is null)
                     {
                         <span class="warn">이 구간은 VideoStart가 없어 영상과 맞출 수 없음</span>

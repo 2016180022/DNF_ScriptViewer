@@ -15,7 +15,7 @@ public static class SegmentRunner
 {
     /// <summary>EndTime이 비어 있을 때 쓰는 임시값 (반드시 RUN001 경고)</summary>
     public const int TempEndTimeMs = 500;
-    /// <summary>구간 길이(VideoStart·VideoEnd)가 없을 때 쓰는 임시값</summary>
+    /// <summary>구간 길이(영상 VideoStart·VideoEnd 또는 Duration)가 없을 때 쓰는 임시값</summary>
     public const int TempDurationMs = 10000;
 
     public static SegmentResult Run(DataSet set, SegmentDef segment, InputSequence? input) =>
@@ -94,7 +94,7 @@ internal sealed class Sim : IEvalHost
         _dataHost = new DataEvalHost(_skills);
 
         if (seg.DurationMs is not > 0)
-            _r.Warnings.Warn("RUN001", seg.Src, $"구간 길이(VideoStart·VideoEnd)가 없어 임시값 {SegmentRunner.TempDurationMs}ms로 계산");
+            _r.Warnings.Warn("RUN001", seg.Src, $"구간 길이(VideoStart·VideoEnd 또는 Duration)가 없어 임시값 {SegmentRunner.TempDurationMs}ms로 계산");
 
         InitVariables();
         InitInputs(input);

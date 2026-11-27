@@ -1219,11 +1219,12 @@
     </NormalBranch>
   </Smoke_Ground>
 
-  <!-- 연막류탄 공중: 니트로 모터 1스택 소모. 액션 시간은 StandbyReady_Flash·StandbyReady_Ice와 같음 (투척 30ms, 브랜치 100ms~, 끝 350ms)
+  <!-- 연막류탄 공중: 니트로 모터 1스택 소모(스탠바이-레디 도중은 소모 없음). 액션 시간은 StandbyReady_Flash·StandbyReady_Ice와 같음 (투척 30ms, 브랜치 100ms~, 끝 350ms)
        스탠바이-레디 도중이면 스탠바이 섬광·빙결과 같은 브랜치(빙결 키를 누르고 있으면 바로 연속 투척으로), 그 밖의 공중은 다른 공중 류탄과 같은 브랜치 -->
   <Smoke_Air SkillKey="891" CoolTime="getSkillCoolTime(891)" Animation="ani_air_throw" StartTime="0" EndTime="350" ActionSpeedType="CastSpeed" GuardType="None">
-    <!-- 니트로 모터 스택 1 감소 -->
-    <Variable Name="NitroStock" StartTime="0" Value="NitroStock - 1" />
+    <!-- 니트로 모터 스택 1 감소. 스탠바이-레디 도중은 스킬 설명("니트로 모터의 스택이 감소하지 않고")대로 감소하지 않음
+         (들어오는 조건 NitroStock >= 1은 그대로 — 스탠바이-레디는 니트로 1 이상일 때만 들어가고 도중에 줄지 않으므로 0이 될 수 없음) -->
+    <Variable Name="NitroStock" StartTime="0" Value="NitroStock - 1" Condition="!CheckBuff(806002)" />
 
     <!-- 발밑(바로 아래)으로 투척, 터지면 자신에게 무적 버프 -->
     <AttackFrame AttackType="ThrowObject" TargetType="Player" StartTime="30" Object="SmokeGrenade" ThrowAngle="-90" ThrowSpeed="GRENADE_THROW_SPEED" CollideType="Ground" ImpactDelay="0" />

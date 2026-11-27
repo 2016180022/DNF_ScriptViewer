@@ -1,12 +1,13 @@
 /* ===== DNF_ScriptViewer: 타임라인 뷰어 ===== */
-/* 화면 높이 꽉 채우기: 상단 바는 내용 크기, 나머지는 높이 비율(위쪽 48 : 타임라인 33 : 디버그 창 19)로 나눔.
-   글자 크기는 그대로, 각 패널 안 내용이 스크롤. 디버그 창을 닫으면 그 몫은 위쪽·타임라인이 같은 비율로 나눔.
-   패널 최소 높이보다 창이 낮으면 페이지(viewer) 안에서 스크롤 */
+/* 화면 높이 꽉 채우기: 상단 바와 재생 칸(타임라인)은 내용 크기, 남은 높이를 위쪽 48 : 디버그 창 19로 나눔
+   (2026-11-27, 이전 위쪽 48 : 타임라인 33 : 디버그 19 — 트랙이 많은 구간에서 타임라인이 스크롤돼 타격 줄이 가려짐).
+   글자 크기는 그대로, 각 패널 안 내용이 스크롤. 디버그 창을 닫으면 그 몫은 위쪽이 가져감.
+   창이 낮아 위쪽·디버그 창이 최소 높이까지 줄면 타임라인도 줄어 그 안에서 스크롤, 그보다 낮으면 페이지(viewer) 안에서 스크롤 */
 .viewer { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; font-size: 13px; color: #222;
           box-sizing: border-box; height: 100vh; overflow: auto; }
 .viewer > .topbar { flex: none; }
 .viewer > .upper { flex: 48 1 0; min-height: 180px; }
-.viewer > .play-area { flex: 33 1 0; min-height: 150px; display: flex; flex-direction: column; }
+.viewer > .play-area { flex: 0 1 auto; min-height: 150px; display: flex; flex-direction: column; }
 .viewer > .debug { flex: 19 1 0; min-height: 90px; display: flex; flex-direction: column; }
 .viewer button { font: inherit; padding: 2px 8px; border: 1px solid #bbb; background: #fff; border-radius: 4px; cursor: pointer; }
 .viewer button:hover { background: #f2f2f2; }
@@ -187,13 +188,13 @@
 
 /* 타임라인 (끌어도 글자가 선택되지 않게) */
 /* 트랙이 칸보다 많으면 세로 스크롤 (트랙 이름 칸과 그림이 같이 움직임) */
-.tl { display: flex; align-items: flex-start; flex: 1 1 0; min-height: 0; overflow-y: auto; border-top: 1px solid #e5e5e5; user-select: none; }
+.tl { display: flex; align-items: flex-start; flex: 0 1 auto; min-height: 0; overflow-y: auto; border-top: 1px solid #e5e5e5; user-select: none; }
 .tl-scrub { position: absolute; top: 0; left: 0; right: 0; cursor: ew-resize; touch-action: none; }
 .tl-scrub:hover { background: rgba(27, 110, 194, 0.08); }
 .it.bar.state { cursor: pointer; }
 .it.bar.state.selected { outline: 2px solid #e0b400; outline-offset: 0; z-index: 1; }
 .tl-labels { flex: 0 0 180px; border-right: 1px solid #ddd; }
-.tl-label { position: relative; box-sizing: border-box; border-bottom: 1px solid #eee; padding: 3px 6px; overflow: hidden; }
+.tl-label { position: relative; box-sizing: border-box; border-bottom: 1px solid #eee; padding: 1px 6px; overflow: hidden; }
 .tl-label .name { font-weight: bold; }
 .tl-label small { color: #777; margin-left: 4px; }
 .tl-label .lane-name { position: absolute; right: 6px; font-size: 11px; color: #555; font-family: Consolas, monospace; }
@@ -203,9 +204,10 @@
 .tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid #ccc; padding-left: 2px; font-size: 11px; color: #888; font-family: Consolas, monospace; white-space: nowrap; }
 .tl-row { position: relative; box-sizing: border-box; border-bottom: 1px solid #eee; }
 .it { position: absolute; box-sizing: border-box; }
-.it.bar { height: 16px; border-radius: 3px; font-size: 11px; line-height: 14px; padding: 0 3px; overflow: hidden; white-space: nowrap; border: 1px solid; }
-.it.line { width: 3px; height: 18px; margin-left: -1px; }
-.it-label { position: absolute; margin-left: 4px; font-size: 11px; line-height: 18px; white-space: nowrap; }
+/* 줄 높이 14px(TimelineModel.LaneHeight) 기준: 막대 13px, 선 14px, 점·Hold·지연 꼬리는 막대 가운데 (2026-11-27 줄 18 → 14) */
+.it.bar { height: 13px; border-radius: 3px; font-size: 11px; line-height: 11px; padding: 0 3px; overflow: hidden; white-space: nowrap; border: 1px solid; }
+.it.line { width: 3px; height: 14px; margin-left: -1px; }
+.it-label { position: absolute; margin-left: 4px; font-size: 11px; line-height: 14px; white-space: nowrap; }
 .it.dot { width: 9px; height: 9px; margin-left: -4px; border-radius: 50%; border: 2px solid; }
 .state { background: #dbe8f7; border-color: #8fb4e0; }
 .state.skill { background: #d9f0e3; border-color: #6fbf92; }
@@ -214,8 +216,8 @@
 .it-label.mark { background: none; color: #8a5a00; }
 .mark.off { background: #d33; }
 .it-label.mark.off { background: none; color: #c00; font-weight: bold; }
-.hold { background: #cfe0f5; border-color: #cfe0f5; height: 10px; top: auto; margin-top: 3px; }
-.delay { height: 3px; margin-top: 6px; border: none; border-radius: 0; background: #1b6ec2; padding: 0; }
+.hold { background: #cfe0f5; border-color: #cfe0f5; height: 9px; top: auto; margin-top: 2px; }
+.delay { height: 3px; margin-top: 5px; border: none; border-radius: 0; background: #1b6ec2; padding: 0; }
 .in.used { background: #1b6ec2; border-color: #1b6ec2; }
 .in.discarded { background: #fff; border-color: #d33; }
 .in.unused { background: #fff; border-color: #999; }

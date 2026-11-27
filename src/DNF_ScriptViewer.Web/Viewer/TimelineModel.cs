@@ -18,7 +18,8 @@ public sealed record TlRow(string Label, string? Sub, int Lanes, List<TlItem> It
 /// <summary>런타임 결과 → 타임라인 트랙. 결과가 바뀔 때만 한 번 만들고, 재생 중에는 다시 만들지 않음</summary>
 public sealed class TimelineModel
 {
-    public const int LaneHeight = 18;
+    /// <summary>트랙 안 줄 하나의 높이 (2026-11-27 18 → 14: 100% 배율·높이 970에서 트랙이 많은 구간도 스크롤 없이). 막대·선·점 크기는 viewer.css와 맞춤</summary>
+    public const int LaneHeight = 14;
     public const int RulerHeight = 20;
 
     /// <summary>Mark 대조에서 이보다 크게 어긋나면 표시 (60fps 1프레임 ≈ 17ms)</summary>

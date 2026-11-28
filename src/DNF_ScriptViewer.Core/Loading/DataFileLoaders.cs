@@ -19,15 +19,10 @@ public static class SkillInfoLoader
             var key = e.Int("SkillKey", file, diag, "SI002");
             if (key is null) { diag.Warn("SI002", src, "SkillKey가 없는 Skill"); continue; }
 
-            var levelInfos = e.Elements("LevelInfo").Select(li => new LevelInfoDef(
-                li.Str("Variant"),
-                AttrDict(li.Element("Base")),
-                AttrDict(li.Element("Grows")),
-                li.Elements("Row")
-                  .Where(r => int.TryParse(r.Str("Level"), out _))
-                  .ToDictionary(r => int.Parse(r.Str("Level"), CultureInfo.InvariantCulture),
-                                r => (IReadOnlyDictionary<string, string>)AttrDict(r)),
-                li.Src(file))).ToList();
+            // 레벨별 수치는 SkillData.xml이 원본 — DataLoader가 SkillDataLoader.Merge로 붙임. 여기 남은 LevelInfo는 읽지 않음
+            foreach (var li in e.Elements("LevelInfo"))
+                diag.Warn("SD004", li.Src(file), $"스킬 {key} {e.Str("Name")}: SkillInfo에 LevelInfo가 남아 있음 (읽지 않음 — 수치는 SkillData.xml에)");
+            var levelInfos = new List<LevelInfoDef>();
 
             var evolutions = e.Elements("Evolution")
                 .Select(ev => new EvolutionDef(ev.Int("Type", file, diag, "SI002") ?? 0, ev.Str("Name"), ev.Src(file)))
@@ -44,9 +39,6 @@ public static class SkillInfoLoader
         }
         return data;
     }
-
-    private static Dictionary<string, string> AttrDict(XElement? e) =>
-        e is null ? new() : e.Attributes().ToDictionary(a => a.Name.LocalName, a => a.Value);
 }
 
 public static class BuffInfoLoader

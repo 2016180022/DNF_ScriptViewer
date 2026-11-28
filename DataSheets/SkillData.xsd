@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SkillData 엑셀 XML 매핑 스키마: 한 줄(Level) = 스킬 × Variant. 수치는 "Null"·"-" 값이 있어 문자열 (엑셀 수식은 VALUE()) -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+  <xs:element name="SkillData">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Level" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="SkillKey" type="xs:int" use="required" />
+            <xs:attribute name="Name" type="xs:string" />
+            <xs:attribute name="Variant" type="xs:string" use="required" />
+            <xs:attribute name="OptionDesc" type="xs:string" />
+            <xs:attribute name="MaxError" type="xs:string" />
+            <xs:attribute name="ConsumeMp" type="xs:string" />
+            <xs:attribute name="CoolTime" type="xs:string" />
+            <xs:attribute name="CastingTime" type="xs:string" />
+            <xs:attribute name="Value1" type="xs:string" />
+            <xs:attribute name="Value2" type="xs:string" />
+            <xs:attribute name="Value3" type="xs:string" />
+            <xs:attribute name="Value4" type="xs:string" />
+            <xs:attribute name="Value5" type="xs:string" />
+            <xs:attribute name="Value6" type="xs:string" />
+            <xs:attribute name="Value7" type="xs:string" />
+            <xs:attribute name="Value8" type="xs:string" />
+            <xs:attribute name="GrowsConsumeMp" type="xs:string" />
+            <xs:attribute name="GrowsCoolTime" type="xs:string" />
+            <xs:attribute name="GrowsCastingTime" type="xs:string" />
+            <xs:attribute name="GrowsValue1" type="xs:string" />
+            <xs:attribute name="GrowsValue2" type="xs:string" />
+            <xs:attribute name="GrowsValue3" type="xs:string" />
+            <xs:attribute name="GrowsValue4" type="xs:string" />
+            <xs:attribute name="GrowsValue5" type="xs:string" />
+            <xs:attribute name="GrowsValue6" type="xs:string" />
+            <xs:attribute name="GrowsValue7" type="xs:string" />
+            <xs:attribute name="GrowsValue8" type="xs:string" />
+            <xs:attribute name="RowLevel" type="xs:string" />
+            <xs:attribute name="RowConsumeMp" type="xs:string" />
+            <xs:attribute name="RowCoolTime" type="xs:string" />
+            <xs:attribute name="RowCastingTime" type="xs:string" />
+            <xs:attribute name="RowValue1" type="xs:string" />
+            <xs:attribute name="RowValue2" type="xs:string" />
+            <xs:attribute name="RowValue3" type="xs:string" />
+            <xs:attribute name="RowValue4" type="xs:string" />
+            <xs:attribute name="RowValue5" type="xs:string" />
+            <xs:attribute name="RowValue6" type="xs:string" />
+            <xs:attribute name="RowValue7" type="xs:string" />
+            <xs:attribute name="RowValue8" type="xs:string" />
+            <xs:attribute name="Note" type="xs:string" />
+          </xs:complexType>
+        </xs:element>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

@@ -55,7 +55,7 @@
     {
         var head = $"{t.SkillName}(Lv.{t.Level}) {t.Item}{(t.Variant is "Base" or "" ? "" : $" · {t.Variant}")}";
         if (t.RowValue is { } rv) return $"{head} [{rv}(Lv.{t.Level} 값)]";
-        if (t.Base is null) return $"{head} [값 없음 — SkillInfo 확인]";
+        if (t.Base is null) return $"{head} [값 없음 — SkillData 확인]";
         return t.Level == 1 || t.Grows is null or "0"
             ? $"{head} [{t.Base}(Base)]"
             : $"{head} [{t.Base}(Base) + {t.Grows}(Grows) * ({t.Level} - 1)(Lv.)]";

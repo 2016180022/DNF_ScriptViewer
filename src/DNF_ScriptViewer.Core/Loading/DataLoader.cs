@@ -9,7 +9,10 @@ public sealed class DataSet
     public ActionScriptData? ActionScript { get; init; }
     /// <summary>ActionScript.xml 원문 줄 (뷰어 스크립트 탭 표시용)</summary>
     public ScriptSource? ActionScriptSource { get; init; }
+    /// <summary>스킬 설명·링크(SkillInfo.xml) + 레벨별 수치(SkillData.xml)를 합친 결과</summary>
     public SkillInfoData? SkillInfo { get; init; }
+    /// <summary>SkillData.xml 원본 줄 (합치기 전, 확인용)</summary>
+    public SkillDataSet? SkillData { get; init; }
     public BuffInfoData? BuffInfo { get; init; }
     public SegmentsData? Segments { get; init; }
     /// <summary>Segments의 Input 경로 → 입력 시퀀스 (파일이 없으면 들어 있지 않음)</summary>
@@ -23,6 +26,7 @@ public static class DataLoader
 {
     public const string ActionScriptFile = "ActionScript.xml";
     public const string SkillInfoFile = "SkillInfo.xml";
+    public const string SkillDataFile = "SkillData.xml";
     public const string BuffInfoFile = "BuffInfo.xml";
     public const string SegmentsFile = "Segments.xml";
 
@@ -44,11 +48,16 @@ public static class DataLoader
         }
 
         var actionScript = await Read(ActionScriptFile, ActionScriptLoader.Load);
+        var skillInfo = await Read(SkillInfoFile, SkillInfoLoader.Load);
+        var skillData = await Read(SkillDataFile, SkillDataLoader.Load);
+        // 레벨별 수치(SkillData)를 SkillInfo의 스킬에 붙임 — 이후 런타임·검증기·뷰어는 SkillDef.LevelInfos만 읽음
+        if (skillInfo is not null && skillData is not null) SkillDataLoader.Merge(skillInfo, skillData, diag);
         var set = new DataSet
         {
             ActionScript = actionScript,
             ActionScriptSource = actionText is null ? null : new ScriptSource(actionText),
-            SkillInfo = await Read(SkillInfoFile, SkillInfoLoader.Load),
+            SkillInfo = skillInfo,
+            SkillData = skillData,
             BuffInfo = await Read(BuffInfoFile, BuffInfoLoader.Load),
             Segments = await Read(SegmentsFile, SegmentsLoader.Load),
         };

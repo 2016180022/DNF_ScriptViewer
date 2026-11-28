@@ -108,6 +108,8 @@
     투척(Throw) 데이터가 생겨 오프셋은 쓰지 않음
   - (2026-11-25) 높이 계산 제외: 착지는 Land 사건, 공중 여부는 InAir. (2026-11-27) 높이 변수(Height)와 높이 식 삭제
   - (2026-11-27) 류탄 투척 쿨타임을 숫자(3000·500)에서 getSkillValue로 (수치 원본은 SkillInfo 하나)
+  - (2026-11-28) 스탠바이-레디 스킬키 재입력 피니시: 스킬 설명("스킬키를 재입력 하거나 지속 시간이 종료될 경우")대로 체공·스탠바이 섬광·빙결·연막류탄(도중)의
+    NormalBranch에 Skill_806 줄 추가. 지속 버프(806002)가 남아 하강에서 체공으로 다시 끌려가지 않게, 피니시 0ms에 스탠바이-레디 종료(806004, BuffRemove)로 버프를 끝냄
 -->
 <ActionScript>
   <!-- ===================== 캐릭터 변수 ===================== -->
@@ -935,6 +937,8 @@
     
     <NormalBranch StartTime="100" EndTime="350">
       <Branch ActionName="StandbyReady_Finish" Condition="StandbyReady_FinishAttack == True &amp;&amp; !CheckBuff(806002)" />
+      <!-- 스킬키 재입력 시 지속 시간 전에 피니시 -->
+      <Branch ActionName="StandbyReady_Finish" Condition="Skill_806 &amp;&amp; CheckBuff(806002)" />
       <Branch ActionName="StandbyReady_Flash" Condition="Skill_801 || keyDown(Skill_801)" />
       <Branch ActionName="StandbyReady_Ice" Condition="Skill_802 || keyDown(Skill_802)" />
       <Branch ActionName="StandbyReady_Hover" Condition="ActionEnd()" />
@@ -974,6 +978,8 @@
 
     <NormalBranch StartTime="100" EndTime="350">
       <Branch ActionName="StandbyReady_Finish" Condition="StandbyReady_FinishAttack == True &amp;&amp; !CheckBuff(806002)" />
+      <!-- 스킬키 재입력 시 지속 시간 전에 피니시 -->
+      <Branch ActionName="StandbyReady_Finish" Condition="Skill_806 &amp;&amp; CheckBuff(806002)" />
       <Branch ActionName="StandbyReady_Flash" Condition="Skill_801 || keyDown(Skill_801)" />
       <Branch ActionName="StandbyReady_Ice" Condition="Skill_802 || keyDown(Skill_802)" />
       <Branch ActionName="StandbyReady_Hover" Condition="ActionEnd()" />
@@ -1159,6 +1165,8 @@
 
     <NormalBranch StartTime="0" EndTime="2000">
       <Branch ActionName="StandbyReady_Finish" Condition="StandbyReady_FinishAttack == True &amp;&amp; !CheckBuff(806002)" />
+      <!-- 스킬키 재입력 시 지속 시간 전에 피니시 -->
+      <Branch ActionName="StandbyReady_Finish" Condition="Skill_806 &amp;&amp; CheckBuff(806002)" />
       <Branch ActionName="StandbyReady_Flash" Condition="Skill_801 || keyDown(Skill_801)" />
       <Branch ActionName="StandbyReady_Ice" Condition="Skill_802 || keyDown(Skill_802)" />
 
@@ -1183,6 +1191,8 @@
     <Variable Name="StandbyReady_FinishAttack" StartTime="0" Value="False" />
     <!-- 무적 버프 부여 (액션 GuardType 대신 일정 시간 무적 버프) -->
     <BuffFrame StartTime="0" SkillKey="806" BuffIndex="2" />
+    <!-- 스탠바이-레디 지속(806002) 끝내기: 스킬키 재입력으로 일찍 피니시해도 체공 상태가 남지 않게 (지속 시간이 끝나 들어왔으면 이미 끝난 뒤라 그대로) -->
+    <BuffFrame StartTime="0" SkillKey="806" BuffIndex="3" />
 
     <!-- 피니시 공격 적용 -->
     <!-- 반지름 600px의 범위 1타격 -->
@@ -1234,6 +1244,8 @@
     <NormalBranch StartTime="100" EndTime="350">
       <!-- 스탠바이-레디 도중 (StandbyReady_Flash·StandbyReady_Ice의 브랜치 + 버프 조건) -->
       <Branch ActionName="StandbyReady_Finish" Condition="StandbyReady_FinishAttack == True &amp;&amp; !CheckBuff(806002)" />
+      <!-- 스킬키 재입력 시 지속 시간 전에 피니시 -->
+      <Branch ActionName="StandbyReady_Finish" Condition="Skill_806 &amp;&amp; CheckBuff(806002)" />
       <Branch ActionName="StandbyReady_Flash" Condition="CheckBuff(806002) &amp;&amp; (Skill_801 || keyDown(Skill_801))" />
       <Branch ActionName="StandbyReady_Ice" Condition="CheckBuff(806002) &amp;&amp; (Skill_802 || keyDown(Skill_802))" />
       <Branch ActionName="StandbyReady_Hover" Condition="ActionEnd() &amp;&amp; CheckBuff(806002)" />

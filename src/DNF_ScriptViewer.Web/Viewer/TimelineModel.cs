@@ -9,9 +9,10 @@ public enum ItemKind { Bar, Line, Dot }
 /// <summary>타임라인 한 칸의 그림 요소. 시간은 구간 시작 기준 ms, Lane은 트랙 안의 줄 번호</summary>
 public sealed record TlItem(ItemKind Kind, int Start, int End, int Lane, string Css, string Text, string Tip);
 
-/// <summary>트랙 하나. LaneLabels가 있으면 줄마다 이름을 붙임 (입력 트랙의 커맨드 이름)</summary>
+/// <summary>트랙 하나. LaneLabels가 있으면 줄마다 이름을 붙임 (입력 트랙의 커맨드 이름). Key = 트랙 메뉴에서 켜고 끄는 이름 (TimelineModel.Tracks)</summary>
 public sealed record TlRow(string Label, string? Sub, int Lanes, List<TlItem> Items, IReadOnlyList<string>? LaneLabels = null)
 {
+    public string Key { get; init; } = "";
     public int Height => Lanes * TimelineModel.LaneHeight + 6;
 }
 
@@ -28,22 +29,37 @@ public sealed class TimelineModel
     public required int Duration { get; init; }
     public required List<TlRow> Rows { get; init; }
 
+    /// <summary>트랙 목록 (위에서 아래 순서). 트랙 메뉴는 이 목록으로 켜고 끔 — 끈 트랙은 Build에서 빠짐</summary>
+    public static readonly IReadOnlyList<(string Key, string Label)> Tracks = new[]
+    {
+        ("mark", "Mark 대조"), ("state", "상태"), ("input", "입력"), ("object", "오브젝트"),
+        ("hit", "타격"), ("buff", "버프 (플레이어)"), ("debuff", "상태 이상 (허수아비)"),
+    };
+
     /// <param name="showDelay">true면 입력을 녹화 시각에 찍고 입력 지연만큼 꼬리 표시, false(기본)면 런타임이 입력을 받은 시각에 찍음</param>
-    public static TimelineModel Build(DataSet set, SegmentResult r, InputSequence? input, bool showDelay = false)
+    /// <param name="hidden">트랙 메뉴에서 끈 트랙의 Key — 타임라인에서 빼고 그림 (캡처용으로 보고 싶은 트랙만 남김)</param>
+    public static TimelineModel Build(DataSet set, SegmentResult r, InputSequence? input, bool showDelay = false,
+        IReadOnlySet<string>? hidden = null)
     {
         var d = r.DurationMs;
         var rows = new List<TlRow>
         {
-            MarkRow(r),
-            StateRow(set, r),
-            InputRow(r, input, showDelay),
-            ObjectRow(r),
-            HitRow(r),
-            BuffRow("버프 (플레이어)", r.Buffs.Where(b => b.Target == BuffTarget.Player), d),
-            BuffRow("상태 이상 (허수아비)", r.Buffs.Where(b => b.Target == BuffTarget.Enemy), d),
+            MarkRow(r) with { Key = "mark" },
+            StateRow(set, r) with { Key = "state" },
+            InputRow(r, input, showDelay) with { Key = "input" },
+            ObjectRow(r) with { Key = "object" },
+            HitRow(r) with { Key = "hit" },
+            BuffRow(Label("buff"), r.Buffs.Where(b => b.Target == BuffTarget.Player), d) with { Key = "buff" },
+            BuffRow(Label("debuff"), r.Buffs.Where(b => b.Target == BuffTarget.Enemy), d) with { Key = "debuff" },
         };
-        return new() { Duration = d, Rows = rows.Select(row => ClipRow(row, d)).ToList() };
+        return new()
+        {
+            Duration = d,
+            Rows = rows.Where(row => hidden is null || !hidden.Contains(row.Key)).Select(row => ClipRow(row, d)).ToList(),
+        };
     }
+
+    private static string Label(string key) => Tracks.First(t => t.Key == key).Label;
 
     /// <summary>
     /// 구간 끝을 넘는 그림을 자름 — 타임라인이 구간 길이보다 물리적으로 길어지지 않게.

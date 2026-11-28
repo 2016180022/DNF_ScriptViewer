@@ -147,6 +147,24 @@
                 <label class="group" title="켜면 입력을 녹화의 키 표시 시각에 찍고, 런타임이 받은 시각까지 꼬리로 표시">
                     <input type="checkbox" checked="@_showDelay" @onchange="ToggleDelay" /> 입력 지연 보기 (@_result.InputDelay ms)
                 </label>
+                @* 트랙 메뉴: 끈 트랙은 타임라인에서 빠짐 (캡처용). 고른 상태는 구간 전환·다시 불러오기에도 유지 *@
+                <span class="group track-menu">
+                    <button class="@(_hiddenTracks.Count > 0 ? "on" : "")" title="타임라인에 보일 트랙 고르기"
+                            @onclick="() => _trackMenu = !_trackMenu">트랙 @(TimelineModel.Tracks.Count - _hiddenTracks.Count)/@TimelineModel.Tracks.Count ▾</button>
+                    @if (_trackMenu)
+                    {
+                        <div class="track-pop">
+                            @foreach (var (key, label) in TimelineModel.Tracks)
+                            {
+                                <label><input type="checkbox" checked="@(!_hiddenTracks.Contains(key))" @onchange="() => ToggleTrack(key)" /> @label</label>
+                            }
+                            <div class="track-pop-foot">
+                                <button @onclick="ShowAllTracks">모두 보기</button>
+                                <button @onclick="() => _trackMenu = false">닫기</button>
+                            </div>
+                        </div>
+                    }
+                </span>
             </div>
             @if (_selected is { } sel)
             {
@@ -210,9 +228,34 @@
     private void ToggleDelay(ChangeEventArgs e)
     {
         _showDelay = e.Value is true;
-        if (_set is not null && _result is not null) _model = TimelineModel.Build(_set, _result, _input, _showDelay);
+        Rebuild();
+    }
+
+    /// <summary>트랙 메뉴에서 끈 트랙 (TimelineModel.Tracks의 Key). 구간을 바꾸거나 다시 불러와도 유지</summary>
+    private readonly HashSet<string> _hiddenTracks = new();
+    private bool _trackMenu;
+
+    private void ToggleTrack(string key)
+    {
+        if (!_hiddenTracks.Remove(key)) _hiddenTracks.Add(key);
+        Rebuild();
+    }
+
+    private void ShowAllTracks()
+    {
+        _hiddenTracks.Clear();
+        Rebuild();
+    }
+
+    /// <summary>표시 설정(입력 지연 보기·트랙)만 바뀌었을 때 트랙을 다시 만듦 — 런타임은 다시 돌리지 않음</summary>
+    private void Rebuild()
+    {
+        if (_set is not null && _result is not null) _model = BuildModel(_set, _result);
         KeepSelection();
     }
+
+    private TimelineModel BuildModel(DataSet set, SegmentResult result) =>
+        TimelineModel.Build(set, result, _input, _showDelay, _hiddenTracks);
 
     // 재생: 실제 경과 시간 × 속도. 이동·속도 변경 때 기준점을 다시 잡음
     private CancellationTokenSource? _playCts;
@@ -283,7 +326,7 @@
         }
 
         _result = SegmentRunner.Run(_set, _seg, _input);
-        _model = TimelineModel.Build(_set, _result, _input, _showDelay);
+        _model = BuildModel(_set, _result);
         _t = keepTime ? Math.Clamp(_t, 0, _result.DurationMs) : 0;
         if (keepTime) KeepSelection(); else _selected = null;
     }

@@ -179,6 +179,13 @@
 .playbar .play { min-width: 72px; }
 .playbar .time { font-family: Consolas, monospace; margin: 0 8px; }
 .playbar .group { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: #555; }
+/* 트랙 메뉴: 재생 바 아래로 펼치는 체크 목록 (타임라인 위에 겹쳐 뜸) */
+.track-menu { position: relative; }
+.track-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; display: flex; flex-direction: column; gap: 4px;
+             padding: 8px 10px; background: #fff; border: 1px solid #bbb; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.15);
+             white-space: nowrap; color: #222; }
+.track-pop label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.track-pop-foot { display: flex; gap: 6px; margin-top: 4px; padding-top: 6px; border-top: 1px solid #ddd; }
 
 /* 선택한 액션 */
 .sel-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; padding: 3px 8px;

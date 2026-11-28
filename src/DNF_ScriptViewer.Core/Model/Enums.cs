@@ -14,8 +14,11 @@ public enum RangeType { Unset, Unknown, Round, Rect }
 
 public enum BranchBlockKind { Normal, SuperCancel }
 
-/// <summary>Buff = 플레이어 지속 버프 (CheckBuff로 확인)</summary>
-public enum BuffType { Unset, Unknown, Attack, Debuff, Buff, BuffEdit, StockRecharge }
+/// <summary>
+/// Buff = 플레이어 지속 버프 (CheckBuff로 확인).
+/// BuffRemove = BuffFrame으로 걸리는 순간, Param01의 대상(BuffKey 또는 BuffGroup(n), BuffEdit와 같은 형식) 중 걸려 있는 버프를 그 시각에 끝냄
+/// </summary>
+public enum BuffType { Unset, Unknown, Attack, Debuff, Buff, BuffEdit, StockRecharge, BuffRemove }
 
 /// <summary>
 /// 버프를 걸 때 같은 대상에 그룹이 겹치는 버프가 있으면: None = 검사 없이 바로 적용, Refresh = 적용하지 않음,

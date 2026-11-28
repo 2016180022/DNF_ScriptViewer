@@ -14,6 +14,7 @@
   BuffKey : 버프 키
   BuffName : 버프 이름
   BuffType : Attack(공격 피해) | Debuff(상태 이상) | Buff(지속 버프, CheckBuff로 확인) | BuffEdit(다른 버프의 공격력 변경) | StockRecharge(류탄 장전, 상시 적용)
+           | BuffRemove(걸린 순간 대상 버프를 끝냄)
   BuffGroup : 버프 종류 FLAG 목록 (", " 구분). 버프를 걸 때 같은 대상에 그룹이 겹치는 버프가 있으면 StackType으로 적용 방식을 정함
   SkillKey : 수치를 가져오는 스킬 (공용 상태 이상은 비움)
   Condition : 버프가 적용되는 조건 (데이터 함수만 쓰는 식, Ex. SkillLearned(80402)). 비어 있으면 항상 적용
@@ -30,6 +31,7 @@
     Buff     : Param01 = 상태 이름
     BuffEdit : Param01 = 대상 BuffKey 또는 BuffGroup(그룹 ID) 목록(", " 구분), Param02 = 공격력 증가율(%)
     StockRecharge : Param01 = 장전할 캐릭터 변수(ActionScript CharacterVariables), Param02 = 최대 장전수, Param03 = 1발 장전 시간(ms)
+    BuffRemove : Param01 = 끝낼 BuffKey 또는 BuffGroup(그룹 ID) 목록(", " 구분, BuffEdit와 같은 형식)
 
   ============================== 3. 데이터 키 ==============================
   [BuffKey] 스킬 키 × 1000 + 순번 (Ex. 801001). 공용 상태 이상은 2000번대 (레퍼런스와 같은 방식)
@@ -45,6 +47,8 @@
   - 패시브 공격력 증가(BuffEdit)는 데미지 계산에 반영 (액션 차트에는 영향 없음). 스킬 강화(Enhancement)는 적용하지 않음
   - 류탄 장전(StockRecharge): 스택이 최대보다 적어지는 순간 타이머 시작 → 다 차면 +1, 아직 최대보다 적으면 이어서 다시 시작.
     도는 중에 스택이 더 줄어도 타이머는 초기화하지 않음
+  - 버프 끝내기(BuffRemove): BuffFrame으로 걸리는 순간, 대상 중 지금 걸려 있는 버프(플레이어·허수아비)를 그 시각에 끝냄 — 타임라인 막대도 그 시각에서 끝남.
+    걸려 있는 대상이 없으면 아무 일 없음
 -->
 <BuffInfo>
 
@@ -135,6 +139,10 @@
   <!-- 시전·피니시 때 각각 자신에게 부여. Remain은 영상 측정값 (비우면 끝나지 않는 버프가 됨) -->
   <Buff BuffKey="806003" BuffName="스탠바이-레디 무적" BuffType="Buff" BuffGroup="" SkillKey="806" Remain="1000" StackType="Stack" MaxBuffLevel="1"
         Desc="{Remain}초간 무적" />
+  <!-- 피니시 때 지속 상태(806002)를 끝냄: 스킬키 재입력으로 지속 시간 전에 피니시해도 체공 상태가 남지 않게 -->
+  <Buff BuffKey="806004" BuffName="스탠바이-레디 종료" BuffType="BuffRemove" BuffGroup="" SkillKey="806" Remain="" StackType="None"
+        Desc="스탠바이-레디 지속 상태 종료"
+        Param01="806002" />
 
   <!-- ===================== 탄 버프 ===================== -->
 

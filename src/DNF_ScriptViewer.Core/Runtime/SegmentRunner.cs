@@ -469,6 +469,11 @@ internal sealed class Sim : IEvalHost
             case BuffType.Buff:
                 ApplyBuff(buff, BuffTarget.Player, h.Src, h.Via);
                 break;
+            case BuffType.BuffRemove:
+                // 버프 끝내기: Param01 대상(BuffKey·BuffGroup) 중 지금 걸려 있는 버프(플레이어·허수아비)를 이 시각에 끝냄. 없으면 아무 일 없음
+                foreach (var a in _activeBuffs.Where(a => BuffEditTargets.Targets(buff, a.Def)).ToList())
+                    EndBuff(a);
+                break;
             default:
                 WarnOnce("RUN003", $"bufftype:{key}", h.Src, $"버프 {key} {buff.Name}({buff.BuffTypeRaw})는 BuffFrame으로 거는 종류가 아님");
                 break;

@@ -38,7 +38,7 @@ public static class DiagnosticCodes
         ["LNK003"] = "BuffIndex가 BuffKey 목록 길이를 넘음",
         ["LNK004"] = "BuffInfo에 없는 BuffKey",
         ["LNK005"] = "CheckBuff 키 오류",
-        ["LNK006"] = "BuffEdit 대상 오류",
+        ["LNK006"] = "BuffEdit·BuffRemove 대상 오류",
         ["LNK007"] = "식이 참조하는 스킬·값 없음",
         ["LNK008"] = "SkillLearned VP 없음",
         ["LNK009"] = "장전 대상 변수 없음",

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  런타임 확인용 입력 (Data/Input이 아님, 개발 서버의 테스트 입력 목록에서만 고름)
+  연계 8 구간(Order 9)에서 연막류탄 없이 위험 시각에 스탠바이 레디를 접는 경우: 역기획서 개선안 2 툴 검증의 비교 대상
+  - combo_8(Data/Input)과 같고, 빙결 키를 위험 시각 2483ms에 놓고 같은 시각에 스탠바이 레디(F)를 다시 눌러 즉시 피니시
+  - 연계 8은 영상이 없는 구간이라 입력 지연 0ms, 시각은 combo_8과 같은 기준(원작 combo_6 시각 + 33)
+  - 착지(Land)는 원작 녹화가 없어 combo_8의 4417ms를 그대로 둠 (일찍 피니시하면 실제 착지는 더 이를 수 있음)
+-->
+<InputSequence Name="combo_8_canceled">
+  <Input Time="533" Command="Jump" />
+  <Input Time="1233" Command="Skill_806" />                <!-- 스탠바이 레디 시전 -->
+  <Input Time="1766" Command="Skill_802" Hold="717" />     <!-- 빙결 꾹 누르기, 위험 시각 2483ms에 놓음 -->
+  <Input Time="2483" Command="Skill_806" />                <!-- 위험 시각: 스탠바이 레디 재입력으로 즉시 피니시 -->
+  <Event Time="4417" Name="Land" />
+</InputSequence>

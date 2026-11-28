@@ -383,7 +383,7 @@ public static partial class DataValidator
             {
                 var where = $"버프 {buff.Key} {buff.Name}";
                 if (buff.BuffType is BuffType.Unknown or BuffType.Unset)
-                    _d.Warn("BI003", buff.Src, $"{where}: BuffType=\"{buff.BuffTypeRaw}\"는 Attack·Debuff·Buff·BuffEdit·StockRecharge가 아님");
+                    _d.Warn("BI003", buff.Src, $"{where}: BuffType=\"{buff.BuffTypeRaw}\"는 Attack·Debuff·Buff·BuffEdit·StockRecharge·BuffRemove가 아님");
                 if (buff.StackType is StackType.Unknown or StackType.Unset)
                     _d.Warn("BI003", buff.Src, $"{where}: StackType=\"{buff.StackTypeRaw}\"는 None·Refresh·Replace·Stack이 아님");
                 if (buff.StackType == StackType.Stack && buff.MaxBuffLevel is not >= 1)
@@ -411,16 +411,20 @@ public static partial class DataValidator
                             _d.Warn("LNK009", buff.Src, $"{where}: 장전 대상 변수 {p}가 ActionScript CharacterVariables에 없음");
                         continue;
                     }
-                    if (i == 0 && buff.BuffType == BuffType.BuffEdit)
+                    if (i == 0 && buff.BuffType is BuffType.BuffEdit or BuffType.BuffRemove)
                     {
-                        foreach (var t in BuffEditTargets.Parse(p))
+                        var kind = buff.BuffTypeRaw;
+                        var targets = BuffEditTargets.Parse(p);
+                        if (targets.Count == 0)
+                            _d.Warn("LNK006", buff.Src, $"{where}: {kind} 대상(Param01)이 비어 있음");
+                        foreach (var t in targets)
                         {
                             if (t.Key is int key && Buff(key) is null)
-                                _d.Warn("LNK006", buff.Src, $"{where}: BuffEdit 대상 {key}가 BuffInfo에 없음");
+                                _d.Warn("LNK006", buff.Src, $"{where}: {kind} 대상 {key}가 BuffInfo에 없음");
                             else if (t.Group is int g && !b.BuffList.Any(x => x.Groups.Contains(g)))
-                                _d.Warn("LNK006", buff.Src, $"{where}: BuffEdit 대상 BuffGroup({g})를 가진 버프가 없음");
+                                _d.Warn("LNK006", buff.Src, $"{where}: {kind} 대상 BuffGroup({g})를 가진 버프가 없음");
                             else if (t.Key is null && t.Group is null)
-                                _d.Warn("LNK006", buff.Src, $"{where}: BuffEdit 대상 \"{t.Raw}\"는 BuffKey도 BuffGroup(그룹 ID)도 아님");
+                                _d.Warn("LNK006", buff.Src, $"{where}: {kind} 대상 \"{t.Raw}\"는 BuffKey도 BuffGroup(그룹 ID)도 아님");
                         }
                         continue;
                     }

@@ -104,6 +104,10 @@
                     <button class="@(_tab == 0 ? "on" : "")" @onclick="() => _tab = 0">스크립트</button>
                     <button class="@(_tab == 1 ? "on" : "")" @onclick="() => _tab = 1">스테이트 브랜치</button>
                     <button class="@(_tab == 2 ? "on" : "")" @onclick="() => _tab = 2">데이터 링크</button>
+                    @* Neople 오픈 API 이용 표기 (이용약관 제6조 ③, BI 가이드 기술표기 가로형) — 항상 보이게 탭 줄 오른쪽 끝 *@
+                    <a class="api-credit" href="https://developers.neople.co.kr" target="_blank" rel="noopener noreferrer">
+                        <img src="img/neople-openapi.png" alt="Neople 오픈 API" />
+                    </a>
                 </div>
                 <div class="side-body">
                     @if (_tab == 0)

@@ -55,6 +55,8 @@
 .var b { font-family: Consolas, monospace; }
 .var.changed { background: #fff3c4; border-color: #e0b400; }
 .side-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+.side-tabs .api-credit { margin-left: auto; align-self: center; display: block; line-height: 0; }
+.side-tabs .api-credit img { display: block; height: 24px; width: auto; }
 .side-body.placeholder, .side-body .placeholder { color: #777; padding: 12px 4px; }
 
 /* 오른쪽 탭 공통: 현재 액션 머리줄 */
